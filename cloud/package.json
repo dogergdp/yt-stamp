@@ -1,0 +1,15 @@
+{
+  "name": "yt-stamp-cloud",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Cloudflare Worker + D1 sync API for YT Stamp",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:create": "wrangler d1 create yt-stamp-db",
+    "db:init:local": "wrangler d1 execute yt-stamp-db --local --file=./schema.sql",
+    "db:init:remote": "wrangler d1 execute yt-stamp-db --remote --file=./schema.sql",
+    "secret:token": "wrangler secret put API_TOKEN"
+  }
+}

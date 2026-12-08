@@ -1,0 +1,56 @@
+{
+  "manifest_version": 3,
+  "name": "YT Stamp — Timeline Highlighter for YouTube",
+  "short_name": "YT Stamp",
+  "version": "2.0.0",
+  "description": "Mark moments and highlight ranges on the YouTube timeline with colors, tags, folders, notes, and Cloudflare D1 cloud sync.",
+  "permissions": [
+    "storage",
+    "unlimitedStorage",
+    "tabs"
+  ],
+  "host_permissions": [
+    "https://www.youtube.com/*"
+  ],
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "YT Stamp",
+    "default_popup": "src/popup/popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.youtube.com/*"
+      ],
+      "js": [
+        "src/shared/env-config.js",
+        "src/shared/browser-api.js",
+        "src/shared/constants.js",
+        "src/shared/time.js",
+        "src/shared/dom.js",
+        "src/shared/storage.js",
+        "src/content/youtube-adapter.js",
+        "src/content/toast.js",
+        "src/content/timeline-overlay.js",
+        "src/content/player-controls.js",
+        "src/content/engagement-panel.js",
+        "src/content/content.js"
+      ],
+      "css": [
+        "src/content/content.css"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

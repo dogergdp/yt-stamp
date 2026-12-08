@@ -1,0 +1,11 @@
+name = "yt-stamp-sync"
+main = "src/worker.js"
+compatibility_date = "2025-01-01"
+
+# Create your D1 database with:
+#   npx wrangler d1 create yt-stamp-db
+# Then replace database_id below with the ID returned by Wrangler.
+[[d1_databases]]
+binding = "DB"
+database_name = "yt-stamp-db"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"

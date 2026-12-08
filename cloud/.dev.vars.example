@@ -1,0 +1,2 @@
+# Local development secrets for `npx wrangler dev` (copy to cloud/.dev.vars — never commit!)
+API_TOKEN=dev-local-secret-token
