@@ -8,23 +8,16 @@
 </head>
 <body>
   <div class="app" id="app">
-    <!-- Top Header (YouTube / Google App Bar) -->
+    <!-- YouTube Native Header -->
     <header class="header">
       <div class="brand">
         <span class="brand__logo" aria-hidden="true">
-          <svg viewBox="0 0 28 28" width="26" height="26">
-            <rect x="1" y="1" width="26" height="26" rx="7" fill="#181818"/>
-            <rect x="4.5" y="4.5" width="19" height="12.5" rx="3.5" fill="#FF0033"/>
-            <polygon points="12,8.1 12,13.4 17,10.75" fill="#FFFFFF"/>
-            <rect x="4.5" y="20" width="19" height="2.8" rx="1.4" fill="#525252"/>
-            <rect x="8.5" y="19.7" width="8.5" height="3.4" rx="1.7" fill="#FFD600"/>
-            <rect x="19" y="19.7" width="3.2" height="3.4" rx="1.6" fill="#FFE033"/>
+          <svg viewBox="0 0 28 22" width="26" height="20">
+            <rect x="0.5" y="0.5" width="27" height="21" rx="6" fill="#FF0033"/>
+            <path d="M10.5 5.2h7v11.6L14 14.1l-3.5 2.7V5.2Z" fill="none" stroke="#FFFFFF" stroke-width="1.9" stroke-linejoin="round"/>
           </svg>
         </span>
-        <div class="brand__text">
-          <span class="brand__name">YT Stamp</span>
-          <span class="brand__tag">Timeline Highlighter</span>
-        </div>
+        <span class="brand__name">YT Stamp</span>
       </div>
 
       <div class="header__actions">
@@ -32,8 +25,8 @@
           type="button"
           class="icon-btn"
           id="openManagerBtn"
-          title="Open full manager webpage"
-          aria-label="Open full manager webpage"
+          title="Open full view"
+          aria-label="Open full view"
         >
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
             <path d="M14 3h7v7"/>
@@ -68,7 +61,7 @@
       </div>
     </header>
 
-    <!-- YouTube-Style Underline Tabs -->
+    <!-- YouTube Underline Tabs -->
     <nav class="tabs" role="tablist">
       <button type="button" class="tab is-active" role="tab" aria-selected="true" data-tab="current">
         <span>This video</span>
@@ -80,7 +73,7 @@
       </button>
       <button type="button" class="tab" role="tab" aria-selected="false" data-tab="sync">
         <span>Cloud</span>
-        <span class="sync-dot" id="syncTabDot" aria-hidden="true"></span>
+        <span class="tab__badge" id="syncTabStatus">Off</span>
       </button>
     </nav>
 
@@ -88,15 +81,13 @@
     <main class="view is-active" id="viewCurrent" role="tabpanel">
       <section class="empty-page" id="notOnYouTube" hidden>
         <div class="empty-page__icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="2" y="4" width="20" height="14" rx="3"/>
-            <polygon points="10,8.5 10,13.5 15,11" fill="currentColor" stroke="none"/>
-            <line x1="4" y1="21" x2="20" y2="21"/>
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M6 4h12a1 1 0 0 1 1 1v15l-7-4-7 4V5a1 1 0 0 1 1-1z"/>
           </svg>
         </div>
         <h2 class="empty-page__title">Open a YouTube video</h2>
         <p class="empty-page__desc">
-          Play any YouTube video to mark timestamps, colors, tags, and notes directly on its timeline.
+          Play any YouTube video to mark moments directly on its timeline.
         </p>
         <button type="button" class="pill-btn pill-btn--secondary" id="goToLibraryBtn">
           View saved library
@@ -104,7 +95,7 @@
       </section>
 
       <div id="activeVideoWrap" hidden>
-        <!-- Current Video Summary + Folder Card -->
+        <!-- Current Video Summary + Folder -->
         <section class="video-card">
           <div class="video-card__thumb-wrap">
             <img class="video-card__thumb" id="videoThumb" alt="" />
@@ -123,7 +114,7 @@
                   id="videoFolderInput"
                   class="folder-pill__input"
                   list="folderSuggestions"
-                  placeholder="Folder..."
+                  placeholder="Folder"
                   maxlength="60"
                   autocomplete="off"
                 />
@@ -133,7 +124,7 @@
           </div>
         </section>
 
-        <!-- Composer Card -->
+        <!-- Clean Minimal Composer -->
         <form class="composer" id="stampForm">
           <div class="composer__top">
             <div class="segmented" role="group" aria-label="Highlight type">
@@ -161,7 +152,7 @@
 
             <div class="composer__more" id="composerMore" hidden>
               <div class="field-box">
-                <input type="text" id="noteInput" class="field-box__input" placeholder="Label (optional)..." maxlength="240" autocomplete="off" />
+                <input type="text" id="noteInput" class="field-box__input" placeholder="Timestamp #1" maxlength="240" autocomplete="off" />
               </div>
 
               <div class="meta-fields">
@@ -189,7 +180,7 @@
         <!-- Stamp List -->
         <section class="stamps-section">
           <div class="section-bar">
-            <span class="section-bar__title">Timeline highlights</span>
+            <span class="section-bar__title">Timestamps</span>
             <div class="section-bar__actions">
               <button type="button" class="text-btn" id="copyListBtn">Copy</button>
               <button type="button" class="text-btn" id="exportVideoBtn">Export</button>
@@ -218,7 +209,9 @@
           </select>
         </div>
         <div class="filter-bar" id="libraryFilterBar">
-          <div class="swatches swatches--sm" id="libraryColorFilter" aria-label="Filter by color"></div>
+          <select id="colorFilterSelect" class="filter-select" aria-label="Filter by timeline color">
+            <option value="">All colors</option>
+          </select>
           <div class="tag-filters" id="libraryTagFilters"></div>
         </div>
       </div>
@@ -226,9 +219,12 @@
       <div class="library-list" id="libraryList"></div>
 
       <div class="library-footer">
-        <button type="button" class="pill-btn pill-btn--secondary pill-btn--sm" id="exportAllBtn">Export all</button>
-        <button type="button" class="pill-btn pill-btn--secondary pill-btn--sm" id="importAllBtn">Import JSON</button>
-        <input type="file" id="importFileInput" accept="application/json,.json" hidden />
+        <button type="button" class="text-btn" id="libraryOpenFullBtn">Open full view</button>
+        <div class="library-footer__right">
+          <button type="button" class="pill-btn pill-btn--secondary pill-btn--sm" id="exportAllBtn">Export all</button>
+          <button type="button" class="pill-btn pill-btn--secondary pill-btn--sm" id="importAllBtn">Import</button>
+          <input type="file" id="importFileInput" accept="application/json,.json" hidden />
+        </div>
       </div>
     </main>
 
@@ -237,7 +233,7 @@
       <div class="sync-wrap">
         <section class="sync-card" id="syncStatusCard">
           <div class="sync-card__icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
               <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>
             </svg>
           </div>
@@ -290,17 +286,10 @@
         </form>
 
         <p class="sync-note">
-          Tip: Copy <code>config.env.example</code> to <code>config.env</code> with your Worker URL and token to auto-connect on load — no terminal needed.
+          Copy <code>config.env.example</code> to <code>config.env</code> to auto-connect on load.
         </p>
       </div>
     </main>
-
-    <!-- Bottom Shortcut Bar & Status Toast -->
-    <footer class="footer-bar">
-      <span><kbd>Alt</kbd>+<kbd>M</kbd> mark</span>
-      <span><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd> quick</span>
-      <span><kbd>Alt</kbd>+<kbd>[</kbd><kbd>]</kbd> jump</span>
-    </footer>
 
     <div class="snackbar" id="snackbar" role="status" aria-live="polite"></div>
   </div>

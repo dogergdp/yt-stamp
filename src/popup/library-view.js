@@ -21,28 +21,27 @@
       countBadge: document.getElementById('libraryCountBadge'),
       searchInput: document.getElementById('librarySearch'),
       folderSelect: document.getElementById('folderFilterSelect'),
-      colorFilter: document.getElementById('libraryColorFilter'),
+      colorSelect: document.getElementById('colorFilterSelect'),
       tagFilters: document.getElementById('libraryTagFilters'),
       list: document.getElementById('libraryList'),
+      openFullBtn: document.getElementById('libraryOpenFullBtn'),
       exportAllBtn: document.getElementById('exportAllBtn'),
       importAllBtn: document.getElementById('importAllBtn'),
       importFileInput: document.getElementById('importFileInput')
     };
 
     function initColorFilters() {
-      els.colorFilter.innerHTML = HIGHLIGHT_PALETTE.map(
-        (c) =>
-          `<button type="button" class="swatch" data-filter-color="${c.hex}" ` +
-          `title="Filter: ${escapeHtml(c.name)}" aria-label="Filter by ${escapeHtml(c.name)}" ` +
-          `style="background:${c.hex}"></button>`
-      ).join('');
+      els.colorSelect.innerHTML =
+        '<option value="">All colors</option>' +
+        HIGHLIGHT_PALETTE.map((c) => `<option value="${c.hex}">${escapeHtml(c.name)}</option>`).join('');
 
-      els.colorFilter.querySelectorAll('[data-filter-color]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const hex = btn.dataset.filterColor;
-          selectedColor = selectedColor === hex ? '' : hex;
-          render();
-        });
+      els.colorSelect.addEventListener('change', (e) => {
+        selectedColor = e.target.value;
+        render();
+      });
+
+      els.openFullBtn?.addEventListener('click', () => {
+        api.sendRuntimeMessage({ type: ns.constants.MESSAGES.OPEN_MANAGER });
       });
     }
 
@@ -75,10 +74,8 @@
       if (selectedFolder && !folders.includes(selectedFolder)) selectedFolder = '';
       els.folderSelect.value = selectedFolder;
 
-      // Color dots
-      els.colorFilter.querySelectorAll('[data-filter-color]').forEach((btn) => {
-        btn.classList.toggle('is-selected', btn.dataset.filterColor === selectedColor);
-      });
+      // Color select
+      els.colorSelect.value = selectedColor;
 
       // Tag filter chips
       if (selectedTag && !tags.includes(selectedTag)) selectedTag = '';

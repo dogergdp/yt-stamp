@@ -5,7 +5,7 @@ Browser extension for marking timestamps and highlighting sections directly on t
 ## What it does
 
 - Mark single timestamps or start-to-end ranges directly on YouTube's progress bar
-- Captures a thumbnail preview of the video frame for each timestamp
+- Loads frame thumbnails at runtime from YouTube's storyboards for each timestamp (with a gray placeholder while loading)
 - Color-coded timeline highlights (yellow by default, plus red, blue, green, purple)
 - Optional labels, tags, folders, and notes tucked under a **More** toggle to keep marking simple
 - Player bar button + lightweight Chapters-style sidebar panel on watch pages

@@ -34,7 +34,6 @@
   const els = {
     searchInput: document.getElementById('searchInput'),
     cloudBtn: document.getElementById('cloudBtn'),
-    cloudStatusDot: document.getElementById('cloudStatusDot'),
     cloudBtnLabel: document.getElementById('cloudBtnLabel'),
     importBtn: document.getElementById('importBtn'),
     exportAllBtn: document.getElementById('exportAllBtn'),
@@ -44,7 +43,7 @@
     totalVideosCount: document.getElementById('totalVideosCount'),
     foldersNav: document.getElementById('foldersNav'),
     tagsNav: document.getElementById('tagsNav'),
-    colorFilterRow: document.getElementById('colorFilterRow'),
+    colorFilterSelect: document.getElementById('colorFilterSelect'),
     sidebarStats: document.getElementById('sidebarStats'),
     viewHeading: document.getElementById('viewHeading'),
     clearFiltersBtn: document.getElementById('clearFiltersBtn'),
@@ -210,11 +209,11 @@
       });
     }
 
-    // Timeline color filter
-    renderSwatches(els.colorFilterRow, state.selectedColor, (hex) => {
-      state.selectedColor = state.selectedColor === hex ? '' : hex;
-      render();
-    });
+    // Timeline color select
+    els.colorFilterSelect.innerHTML =
+      '<option value="">All colors</option>' +
+      HIGHLIGHT_PALETTE.map((c) => `<option value="${c.hex}">${escapeHtml(c.name)}</option>`).join('');
+    els.colorFilterSelect.value = state.selectedColor;
   }
 
   function renderCloudStatus() {
@@ -222,9 +221,7 @@
     const connected = Boolean(cfg?.enabled && cfg?.endpoint);
     const hasError = Boolean(cfg?.lastError);
 
-    els.cloudStatusDot.classList.toggle('is-connected', connected && !hasError);
-    els.cloudStatusDot.classList.toggle('is-error', connected && hasError);
-    els.cloudBtnLabel.textContent = connected ? 'Synced' : 'Cloud sync';
+    els.cloudBtnLabel.textContent = connected ? (hasError ? 'Sync issue' : 'Synced') : 'Cloud sync';
 
     els.cloudSummaryText.textContent = connected
       ? `Connected to ${cfg.endpoint}${cfg.lastSyncedAt ? ` · Last synced ${new Date(cfg.lastSyncedAt).toLocaleTimeString()}` : ''}`
@@ -518,6 +515,11 @@
   els.sortSelect.addEventListener('change', (e) => {
     state.sortBy = e.target.value;
     renderMain();
+  });
+
+  els.colorFilterSelect.addEventListener('change', (e) => {
+    state.selectedColor = e.target.value;
+    render();
   });
 
   els.navAll.addEventListener('click', () => {

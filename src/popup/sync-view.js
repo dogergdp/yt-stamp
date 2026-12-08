@@ -23,7 +23,7 @@
     let busy = false;
 
     const els = {
-      statusDot: document.getElementById('syncTabDot'),
+      tabStatus: document.getElementById('syncTabStatus'),
       statusCard: document.getElementById('syncStatusCard'),
       statusTitle: document.getElementById('syncStatusTitle'),
       statusSub: document.getElementById('syncStatusSub'),
@@ -58,8 +58,7 @@
       const connected = Boolean(syncConfig?.enabled && syncConfig?.endpoint);
       const hasError = Boolean(syncConfig?.lastError);
 
-      els.statusDot.classList.toggle('is-connected', connected && !hasError);
-      els.statusDot.classList.toggle('is-error', connected && hasError);
+      els.tabStatus.textContent = connected ? (hasError ? 'Err' : 'On') : 'Off';
       els.statusCard.classList.toggle('is-connected', connected);
 
       if (connected) {
