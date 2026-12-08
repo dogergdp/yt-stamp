@@ -77,8 +77,8 @@
 
   /**
    * Enforce numeric/colon-only timestamp input with automatic formatting,
-   * overflow correction (e.g. 1:75 -> 2:15, 90 -> 1:30), duration clamping,
-   * paste cleanup, and ArrowUp/ArrowDown +/-1s stepping.
+   * Enter-to-convert (never submits form), overflow correction, duration clamping,
+   * paste cleanup, ArrowUp/ArrowDown +/-1s stepping, and short warning callbacks.
    */
   function bindTimeInput(input, options = {}) {
     if (!input || input.dataset.ytstampTimeBound === '1') return;
@@ -86,12 +86,12 @@
     input.setAttribute('inputmode', 'numeric');
     input.setAttribute('maxlength', '8');
 
-    const { getMaxSeconds, allowEmpty = false } = options;
+    const { getMaxSeconds, allowEmpty = false, onWarning, onChange } = options;
     const timeUtil = ns.time;
     if (!timeUtil) return;
 
     const ALLOWED_NAV_KEYS = new Set([
-      'Backspace', 'Delete', 'Tab', 'Enter', 'Escape',
+      'Backspace', 'Delete', 'Tab', 'Escape',
       'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'
     ]);
 
@@ -99,18 +99,49 @@
       return typeof getMaxSeconds === 'function' ? Number(getMaxSeconds()) || 0 : 0;
     }
 
+    function emitWarning(msg) {
+      if (typeof onWarning === 'function') onWarning(msg);
+    }
+
+    function emitChange() {
+      if (typeof onChange === 'function') onChange();
+    }
+
     function commitFormat() {
       const raw = input.value.trim();
       if (!raw) {
-        input.value = allowEmpty ? '' : '0:00';
+        input.value = allowEmpty ? '' : '';
+        emitChange();
         return;
       }
-      const res = timeUtil.coerceTimeSeconds(raw, maxSec());
-      input.value = res ? res.formatted : (allowEmpty ? '' : '0:00');
+
+      const max = maxSec();
+      const unclamped = timeUtil.coerceTimeSeconds(raw, 0);
+      const res = timeUtil.coerceTimeSeconds(raw, max);
+      if (!res) {
+        input.value = allowEmpty ? '' : '';
+        emitWarning('Invalid timestamp');
+        emitChange();
+        return;
+      }
+
+      input.value = res.formatted;
+      if (max > 0 && unclamped && unclamped.seconds > Math.floor(max)) {
+        emitWarning(`Max ${timeUtil.formatTime(max)}`);
+      }
+      emitChange();
     }
 
     input.addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      // Pressing Enter only converts/formats the field — never submits/adds the highlight
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        e.stopPropagation();
+        commitFormat();
+        return;
+      }
 
       if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
         e.preventDefault();
@@ -118,6 +149,7 @@
         const delta = (e.key === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? 10 : 1);
         const next = timeUtil.coerceTimeSeconds(Math.max(0, current + delta), maxSec());
         if (next) input.value = next.formatted;
+        emitChange();
         return;
       }
 
@@ -127,12 +159,15 @@
       if (e.key === ':') {
         const existingColons = (input.value.match(/:/g) || []).length;
         const selText = input.value.slice(input.selectionStart || 0, input.selectionEnd || 0);
-        const replacingColon = selText.includes(':');
-        if (existingColons < 2 || replacingColon) return;
+        if (existingColons < 2 || selText.includes(':')) return;
+        e.preventDefault();
+        emitWarning('Format H:MM:SS');
+        return;
       }
 
-      // Block all letters, spaces, and punctuation
+      // Block letters, spaces, and symbols with a short notice
       e.preventDefault();
+      emitWarning('Numbers & ":" only');
     });
 
     input.addEventListener('paste', (e) => {
@@ -142,9 +177,15 @@
       const coerced = timeUtil.coerceTimeSeconds(pasted, maxSec());
       if (coerced) {
         input.value = coerced.formatted;
+        if (/[^\d:\s]/.test(pasted.trim())) {
+          emitWarning('Formatted timestamp');
+        }
       } else {
-        input.value = timeUtil.sanitizeTimeCharacters(pasted);
+        const cleaned = timeUtil.sanitizeTimeCharacters(pasted);
+        input.value = cleaned;
+        emitWarning('Numbers & ":" only');
       }
+      emitChange();
     });
 
     input.addEventListener('input', () => {
@@ -153,10 +194,12 @@
       if (cleaned !== prev) {
         const pos = Math.max(0, (input.selectionStart || cleaned.length) - (prev.length - cleaned.length));
         input.value = cleaned;
+        emitWarning('Numbers & ":" only');
         try {
           input.setSelectionRange(pos, pos);
         } catch (_) {}
       }
+      emitChange();
     });
 
     input.addEventListener('blur', commitFormat);

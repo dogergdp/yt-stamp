@@ -6,7 +6,7 @@
   if (!ns) return;
 
   const { STORAGE_KEYS, MESSAGES, COLORS, DEFAULT_SETTINGS } = ns.constants;
-  const { formatTime, formatStampRange, extractVideoId, sortStamps, formatStampsForCopy, isStampActiveAt } = ns.time;
+  const { formatTime, formatStampRange, hasDuplicateStamp, extractVideoId, sortStamps, formatStampsForCopy, isStampActiveAt } = ns.time;
   const { isEditableTarget, copyText, downloadJson } = ns.dom;
   const storage = ns.storage;
   const api = ns.browserApi;
@@ -176,16 +176,23 @@
     const now = yt.getCurrentTime();
     const start = Math.min(state.activeRangeStart, now);
     const end = Math.max(state.activeRangeStart, now);
+    const endTime = end > start + 0.5 ? end : null;
     const thumb = state.activeRangeStart <= now ? state.activeRangeThumb : yt.captureFrameThumbnail();
     state.activeRangeStart = null;
     state.activeRangeThumb = '';
 
     playerControls.syncIndicators();
     panel.renderToolbarState();
+    timeline.renderLivePreview(null);
+
+    if (hasDuplicateStamp(state.stamps, { time: start, endTime })) {
+      toast.show('Timestamp already exists');
+      return null;
+    }
 
     const result = await storage.upsertStamp(yt.getVideoMeta(state.videoId), {
       time: start,
-      endTime: end > start + 0.5 ? end : null,
+      endTime,
       label: '',
       thumb,
       color: state.settings.defaultColor || COLORS.YELLOW
@@ -248,8 +255,13 @@
 
   async function quickStampNow() {
     if (!state.videoId) return;
+    const now = yt.getCurrentTime();
+    if (hasDuplicateStamp(state.stamps, { time: now })) {
+      toast.show('Timestamp already exists');
+      return;
+    }
     const result = await storage.upsertStamp(yt.getVideoMeta(state.videoId), {
-      time: yt.getCurrentTime(),
+      time: now,
       label: '',
       thumb: yt.captureFrameThumbnail(),
       color: state.settings.defaultColor || COLORS.YELLOW

@@ -6,7 +6,7 @@
   if (!ns) return;
 
   const { STORAGE_KEYS, MESSAGES, COLORS, HIGHLIGHT_PALETTE, DEFAULT_SETTINGS, DEFAULT_SYNC_CONFIG, ICONS } = ns.constants;
-  const { formatTime, formatStampRange, getStampDisplayLabel, coerceTimeSeconds, isRangeStamp, sortStamps, formatStampsForCopy, buildVideoUrl, getThumbnailUrl } = ns.time;
+  const { formatTime, formatStampRange, getStampDisplayLabel, coerceTimeSeconds, hasDuplicateStamp, isRangeStamp, sortStamps, formatStampsForCopy, buildVideoUrl, getThumbnailUrl } = ns.time;
   const { escapeHtml, copyText, downloadJson, bindDeleteConfirm, bindTimeInput } = ns.dom;
   const storage = ns.storage;
   const storyboard = ns.storyboard;
@@ -23,9 +23,11 @@
     selectedTag: '',
     selectedColor: '',
     sortBy: 'recent',
-    editing: null, // { videoId, stamp }
+    editing: null, // { videoRecord, stamp }
     editColor: COLORS.YELLOW,
     editMoreOpen: false,
+    editWarning: '',
+    editWarningTimer: null,
     snackTimer: null
   };
 
@@ -56,12 +58,14 @@
     editStampForm: document.getElementById('editStampForm'),
     editStartInput: document.getElementById('editStartInput'),
     editEndInput: document.getElementById('editEndInput'),
+    editModalNotice: document.getElementById('editModalNotice'),
     editMoreToggle: document.getElementById('editMoreToggle'),
     editMoreSection: document.getElementById('editMoreSection'),
     editLabelInput: document.getElementById('editLabelInput'),
     editColorSwatches: document.getElementById('editColorSwatches'),
     editTagsInput: document.getElementById('editTagsInput'),
     editNotesInput: document.getElementById('editNotesInput'),
+    saveEditModalBtn: document.getElementById('saveEditModalBtn'),
     // Cloud modal
     cloudModalBackdrop: document.getElementById('cloudModalBackdrop'),
     closeCloudModalBtn: document.getElementById('closeCloudModalBtn'),
@@ -410,8 +414,63 @@
     }
     renderSwatches(els.editColorSwatches, state.editColor, pickEditColor);
 
+    state.editWarning = '';
+    clearTimeout(state.editWarningTimer);
+    renderEditValidation();
     els.editModalBackdrop.hidden = false;
     els.editStartInput.focus();
+  }
+
+  function showEditWarning(msg) {
+    state.editWarning = msg || '';
+    clearTimeout(state.editWarningTimer);
+    renderEditValidation();
+    if (state.editWarning) {
+      state.editWarningTimer = setTimeout(() => {
+        state.editWarning = '';
+        renderEditValidation();
+      }, 2200);
+    }
+  }
+
+  function evaluateEditModal() {
+    if (!state.editing) return { valid: false, error: '' };
+    const { videoRecord, stamp } = state.editing;
+    const maxDur = videoRecord?.duration || 0;
+    const startRaw = els.editStartInput.value;
+    const endRaw = els.editEndInput.value;
+
+    const startParsed = coerceTimeSeconds(startRaw, maxDur);
+    if (!startParsed) {
+      return { valid: false, error: startRaw.trim() ? 'Invalid timestamp' : 'Enter a timestamp' };
+    }
+
+    let startSec = startParsed.seconds;
+    let endSec = null;
+    if (endRaw.trim()) {
+      const endParsed = coerceTimeSeconds(endRaw, maxDur);
+      if (!endParsed) return { valid: false, error: 'Invalid end time' };
+      if (Math.abs(endParsed.seconds - startSec) <= 0.5) {
+        return { valid: false, error: 'Range too short' };
+      }
+      if (endParsed.seconds < startSec) {
+        [startSec, endSec] = [endParsed.seconds, startSec];
+      } else {
+        endSec = endParsed.seconds;
+      }
+    }
+
+    if (hasDuplicateStamp(videoRecord.stamps, { time: startSec, endTime: endSec, ignoreId: stamp.id })) {
+      return { valid: false, error: 'Already exists' };
+    }
+
+    return { valid: true, error: '', startSec, endSec };
+  }
+
+  function renderEditValidation() {
+    const check = evaluateEditModal();
+    els.editModalNotice.textContent = state.editWarning || check.error || '';
+    els.saveEditModalBtn.disabled = !check.valid;
   }
 
   function closeEditModal() {
@@ -518,45 +577,37 @@
     if (e.target === els.editModalBackdrop) closeEditModal();
   });
   els.editMoreToggle.addEventListener('click', () => setEditMore(!state.editMoreOpen));
-  bindTimeInput(els.editStartInput, { getMaxSeconds: () => state.editing?.videoRecord?.duration || 0, allowEmpty: false });
-  bindTimeInput(els.editEndInput, { getMaxSeconds: () => state.editing?.videoRecord?.duration || 0, allowEmpty: true });
+  bindTimeInput(els.editStartInput, {
+    getMaxSeconds: () => state.editing?.videoRecord?.duration || 0,
+    allowEmpty: false,
+    onWarning: showEditWarning,
+    onChange: renderEditValidation
+  });
+  bindTimeInput(els.editEndInput, {
+    getMaxSeconds: () => state.editing?.videoRecord?.duration || 0,
+    allowEmpty: true,
+    onWarning: showEditWarning,
+    onChange: renderEditValidation
+  });
   els.editTagsInput.addEventListener('blur', () => {
     els.editTagsInput.value = storage.normalizeTags(els.editTagsInput.value).join(', ');
   });
 
-  els.editStampForm.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    if (!state.editing) return;
+  els.editStampForm.addEventListener('submit', (e) => e.preventDefault());
 
-    const { videoRecord, stamp } = state.editing;
-    const maxDur = videoRecord?.duration || 0;
-    const startParsed = coerceTimeSeconds(els.editStartInput.value, maxDur);
-    if (!startParsed) {
-      els.editStartInput.value = formatTime(stamp.time);
-      els.editStartInput.focus();
-      showSnack('Enter a valid start time (e.g. 1:24)');
+  els.saveEditModalBtn.addEventListener('click', async () => {
+    if (!state.editing) return;
+    const check = evaluateEditModal();
+    if (!check.valid) {
+      renderEditValidation();
       return;
     }
-    els.editStartInput.value = startParsed.formatted;
 
-    let startSec = startParsed.seconds;
-    let endSec = null;
-    const endParsed = els.editEndInput.value.trim() ? coerceTimeSeconds(els.editEndInput.value, maxDur) : null;
-    if (endParsed) {
-      els.editEndInput.value = endParsed.formatted;
-      if (Math.abs(endParsed.seconds - startSec) > 0.5) {
-        if (endParsed.seconds < startSec) {
-          [startSec, endSec] = [endParsed.seconds, startSec];
-        } else {
-          endSec = endParsed.seconds;
-        }
-      }
-    }
-
+    const { videoRecord, stamp } = state.editing;
     await storage.upsertStamp(videoRecord, {
       ...stamp,
-      time: startSec,
-      endTime: endSec,
+      time: check.startSec,
+      endTime: check.endSec,
       label: els.editLabelInput.value,
       notes: els.editNotesInput.value,
       tags: storage.normalizeTags(els.editTagsInput.value),

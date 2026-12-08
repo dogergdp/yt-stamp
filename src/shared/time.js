@@ -173,6 +173,25 @@
     return videoTitle ? `${videoTitle}\n${lines.join('\n')}` : lines.join('\n');
   }
 
+  /**
+   * Check whether a stamp at the same start (and end, if range) already exists.
+   */
+  function hasDuplicateStamp(stamps, { time, endTime = null, ignoreId = null }) {
+    if (!Array.isArray(stamps) || !Number.isFinite(time)) return false;
+    const targetStart = Math.floor(time);
+    const targetEnd =
+      typeof endTime === 'number' && Number.isFinite(endTime) && endTime > time + THRESHOLDS.MIN_RANGE_SECONDS
+        ? Math.floor(endTime)
+        : null;
+
+    return stamps.some((s) => {
+      if (!s || (ignoreId && s.id === ignoreId)) return false;
+      const sStart = Math.floor(s.time);
+      const sEnd = isRangeStamp(s) ? Math.floor(s.endTime) : null;
+      return sStart === targetStart && sEnd === targetEnd;
+    });
+  }
+
   ns.time = {
     isRangeStamp,
     isStampActiveAt,
@@ -181,6 +200,7 @@
     getStampDisplayLabel,
     sanitizeTimeCharacters,
     coerceTimeSeconds,
+    hasDuplicateStamp,
     parseTime,
     extractVideoId,
     buildVideoUrl,

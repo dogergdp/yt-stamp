@@ -150,6 +150,10 @@ assert.deepEqual(time.coerceTimeSeconds('1:5'), { seconds: 65, formatted: '1:05'
 assert.deepEqual(time.coerceTimeSeconds('2m 15s'), { seconds: 135, formatted: '2:15' });
 assert.deepEqual(time.coerceTimeSeconds('99:00', 300), { seconds: 300, formatted: '5:00' });
 assert.equal(time.coerceTimeSeconds('abc'), null);
+assert.equal(time.hasDuplicateStamp([{ id: 's1', time: 90.4, endTime: null }], { time: 90 }), true);
+assert.equal(time.hasDuplicateStamp([{ id: 's1', time: 90.4, endTime: null }], { time: 90, ignoreId: 's1' }), false);
+assert.equal(time.hasDuplicateStamp([{ id: 's1', time: 90, endTime: 120 }], { time: 90, endTime: 120 }), true);
+assert.equal(time.hasDuplicateStamp([{ id: 's1', time: 90, endTime: 120 }], { time: 90, endTime: 130 }), false);
 assert.equal(time.parseTime('1:01:05'), 3665);
 assert.equal(time.extractVideoId('https://youtu.be/dQw4w9WgXcQ'), 'dQw4w9WgXcQ');
 assert.equal(dom.escapeHtml('<a&b>'), '&lt;a&amp;b&gt;');

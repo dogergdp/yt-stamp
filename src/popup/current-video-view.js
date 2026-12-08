@@ -9,6 +9,7 @@
     formatStampRange,
     getStampDisplayLabel,
     coerceTimeSeconds,
+    hasDuplicateStamp,
     isRangeStamp,
     sortStamps,
     formatStampsForCopy,
@@ -30,6 +31,8 @@
     let editingId = null;
     let confirmClear = false;
     let moreOpen = false;
+    let warningText = '';
+    let warningTimer = null;
 
     const els = {
       countBadge: document.getElementById('currentCountBadge'),
@@ -52,6 +55,7 @@
       timeSep: document.getElementById('timeSep'),
       syncStartBtn: document.getElementById('syncStartBtn'),
       syncEndBtn: document.getElementById('syncEndBtn'),
+      composerNotice: document.getElementById('composerNotice'),
       composerMore: document.getElementById('composerMore'),
       toggleMoreBtn: document.getElementById('toggleMoreBtn'),
       noteInput: document.getElementById('noteInput'),
@@ -102,6 +106,59 @@
       return rec?.stamps ? sortStamps(rec.stamps) : [];
     }
 
+    function showTransientWarning(msg) {
+      warningText = msg || '';
+      clearTimeout(warningTimer);
+      renderValidationState();
+      if (warningText) {
+        warningTimer = setTimeout(() => {
+          warningText = '';
+          renderValidationState();
+        }, 2200);
+      }
+    }
+
+    function evaluateFormState() {
+      const { video } = getState();
+      const maxDur = video?.duration || 0;
+      const startRaw = els.startInput.value;
+      const endRaw = els.endInput.value;
+
+      const startParsed = coerceTimeSeconds(startRaw, maxDur);
+      if (!startParsed) {
+        return { valid: false, error: startRaw.trim() ? 'Invalid timestamp' : 'Enter a timestamp' };
+      }
+
+      let startSec = startParsed.seconds;
+      let endSec = null;
+      if (mode === 'range') {
+        const endParsed = coerceTimeSeconds(endRaw, maxDur);
+        if (!endParsed) {
+          return { valid: false, error: endRaw.trim() ? 'Invalid end time' : 'Enter end time' };
+        }
+        if (Math.abs(endParsed.seconds - startSec) <= 0.5) {
+          return { valid: false, error: 'Range too short' };
+        }
+        if (endParsed.seconds < startSec) {
+          [startSec, endSec] = [endParsed.seconds, startSec];
+        } else {
+          endSec = endParsed.seconds;
+        }
+      }
+
+      if (hasDuplicateStamp(getCurrentStamps(), { time: startSec, endTime: endSec, ignoreId: editingId })) {
+        return { valid: false, error: 'Already exists' };
+      }
+
+      return { valid: true, error: '', startSec, endSec };
+    }
+
+    function renderValidationState() {
+      const check = evaluateFormState();
+      els.composerNotice.textContent = warningText || check.error || '';
+      els.submitBtn.disabled = !check.valid;
+    }
+
     function setMode(nextMode) {
       mode = nextMode === 'range' ? 'range' : 'point';
       els.modeBtns.forEach((btn) => {
@@ -118,6 +175,7 @@
         const maxDur = video.duration > 0 ? video.duration : startSec + 15;
         els.endInput.value = formatTime(Math.min(startSec + 15, maxDur));
       }
+      renderValidationState();
     }
 
     function resetComposer() {
@@ -207,6 +265,7 @@
       }
 
       renderList(stamps, video.videoId);
+      renderValidationState();
     }
 
     function renderList(stamps, videoId) {
@@ -302,11 +361,13 @@
     els.syncStartBtn.addEventListener('click', () => {
       const { video } = getState();
       if (video) els.startInput.value = formatTime(video.currentTime || 0);
+      renderValidationState();
     });
 
     els.syncEndBtn.addEventListener('click', () => {
       const { video } = getState();
       if (video) els.endInput.value = formatTime(video.currentTime || 0);
+      renderValidationState();
     });
 
     els.liveRangeBtn.addEventListener('click', async () => {
@@ -331,46 +392,41 @@
       }
     });
 
-    bindTimeInput(els.startInput, { getMaxSeconds: () => getState().video?.duration || 0, allowEmpty: false });
-    bindTimeInput(els.endInput, { getMaxSeconds: () => getState().video?.duration || 0, allowEmpty: true });
+    bindTimeInput(els.startInput, {
+      getMaxSeconds: () => getState().video?.duration || 0,
+      allowEmpty: false,
+      onWarning: showTransientWarning,
+      onChange: renderValidationState
+    });
+    bindTimeInput(els.endInput, {
+      getMaxSeconds: () => getState().video?.duration || 0,
+      allowEmpty: true,
+      onWarning: showTransientWarning,
+      onChange: renderValidationState
+    });
     els.tagsInput.addEventListener('blur', () => {
       els.tagsInput.value = storage.normalizeTags(els.tagsInput.value).join(', ');
     });
 
-    els.stampForm.addEventListener('submit', async (e) => {
-      e.preventDefault();
+    // Prevent Enter from submitting/adding — only clicking Highlight adds the timestamp
+    els.stampForm.addEventListener('submit', (e) => e.preventDefault());
+
+    els.submitBtn.addEventListener('click', async () => {
       const { video } = getState();
       if (!video?.videoId) return;
 
-      const maxDur = video.duration || 0;
-      const startParsed = coerceTimeSeconds(els.startInput.value, maxDur);
-      if (!startParsed) {
-        els.startInput.value = formatTime(video.currentTime || 0);
-        els.startInput.focus();
-        onNotify('Enter a valid time (e.g. 1:24)');
+      const check = evaluateFormState();
+      if (!check.valid) {
+        renderValidationState();
         return;
       }
-      els.startInput.value = startParsed.formatted;
 
-      let startSec = startParsed.seconds;
-      let endSec = null;
-      if (mode === 'range') {
-        const endParsed = coerceTimeSeconds(els.endInput.value, maxDur);
-        if (endParsed) {
-          els.endInput.value = endParsed.formatted;
-          if (Math.abs(endParsed.seconds - startSec) > 0.5) {
-            if (endParsed.seconds < startSec) {
-              [startSec, endSec] = [endParsed.seconds, startSec];
-            } else {
-              endSec = endParsed.seconds;
-            }
-          }
-        }
-      }
+      els.startInput.value = formatTime(check.startSec);
+      if (check.endSec !== null) els.endInput.value = formatTime(check.endSec);
 
       const wasEdit = Boolean(editingId);
       let thumb = undefined;
-      if (!wasEdit && Math.abs(startSec - (video.currentTime || 0)) <= 2.5) {
+      if (!wasEdit && Math.abs(check.startSec - (video.currentTime || 0)) <= 2.5) {
         const frameRes = await sendToActiveTab({ type: MESSAGES.CAPTURE_FRAME });
         if (frameRes?.thumb) thumb = frameRes.thumb;
       }
@@ -380,8 +436,8 @@
         { ...video, folder },
         {
           id: editingId || undefined,
-          time: startSec,
-          endTime: endSec,
+          time: check.startSec,
+          endTime: check.endSec,
           label: els.noteInput.value,
           notes: els.detailsInput.value,
           tags: storage.normalizeTags(els.tagsInput.value),

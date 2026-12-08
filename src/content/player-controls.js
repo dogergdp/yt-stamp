@@ -4,7 +4,7 @@
 
   const ns = root.YTStamp = root.YTStamp || {};
   const { ICONS, COLORS, HIGHLIGHT_PALETTE } = ns.constants;
-  const { formatTime, formatStampRange, getStampDisplayLabel, coerceTimeSeconds, isRangeStamp, getThumbnailUrl } = ns.time;
+  const { formatTime, formatStampRange, getStampDisplayLabel, coerceTimeSeconds, hasDuplicateStamp, isRangeStamp, getThumbnailUrl } = ns.time;
   const { escapeHtml, bindDeleteConfirm, bindTimeInput } = ns.dom;
   const storage = ns.storage;
   const storyboard = ns.storyboard;
@@ -36,6 +36,8 @@
     let mode = 'point';
     let selectedColor = COLORS.YELLOW;
     let editingStampId = null;
+    let warningText = '';
+    let warningTimer = null;
 
     function ensureButtonAndBanner() {
       const player = yt.getPlayerEl();
@@ -124,6 +126,7 @@
         '      </div>' +
         '    </label>' +
         '  </div>' +
+        '  <div class="ytstamp-popover__notice" data-role="notice" aria-live="polite"></div>' +
         '  <button type="button" class="ytstamp-popover__more-btn" data-action="toggle-more">More options ▾</button>' +
         '  <div class="ytstamp-popover__more" data-role="more-section" hidden>' +
         '    <label class="ytstamp-field">' +
@@ -151,7 +154,7 @@
         '  </div>' +
         '  <div class="ytstamp-popover__actions">' +
         '    <button type="button" class="ytstamp-btn ytstamp-btn--subtle" data-action="live-range">In → Out</button>' +
-        '    <button type="submit" class="ytstamp-btn ytstamp-btn--primary" data-role="submit-btn">Highlight</button>' +
+        '    <button type="button" class="ytstamp-btn ytstamp-btn--primary" data-role="submit-btn">Highlight</button>' +
         '  </div>' +
         '</form>' +
         '<div class="ytstamp-popover__list-section">' +
@@ -201,9 +204,69 @@
       return `Timestamp #${count + 1}`;
     }
 
+    function showTransientWarning(msg) {
+      warningText = msg || '';
+      clearTimeout(warningTimer);
+      renderValidationState();
+      if (warningText) {
+        warningTimer = setTimeout(() => {
+          warningText = '';
+          renderValidationState();
+        }, 2200);
+      }
+    }
+
+    function evaluateFormState() {
+      if (!popoverEl) return { valid: false, error: '' };
+      const startRaw = popoverEl.querySelector('[data-role="start-input"]').value;
+      const endRaw = popoverEl.querySelector('[data-role="end-input"]').value;
+      const maxDur = yt.getDuration();
+
+      const startParsed = coerceTimeSeconds(startRaw, maxDur);
+      if (!startParsed) {
+        return { valid: false, error: startRaw.trim() ? 'Invalid timestamp' : 'Enter a timestamp' };
+      }
+
+      let startSec = startParsed.seconds;
+      let endSec = null;
+      if (mode === 'range') {
+        const endParsed = coerceTimeSeconds(endRaw, maxDur);
+        if (!endParsed) {
+          return { valid: false, error: endRaw.trim() ? 'Invalid end time' : 'Enter end time' };
+        }
+        if (Math.abs(endParsed.seconds - startSec) <= 0.5) {
+          return { valid: false, error: 'Range too short' };
+        }
+        if (endParsed.seconds < startSec) {
+          [startSec, endSec] = [endParsed.seconds, startSec];
+        } else {
+          endSec = endParsed.seconds;
+        }
+      }
+
+      if (hasDuplicateStamp(getState().stamps, { time: startSec, endTime: endSec, ignoreId: editingStampId })) {
+        return { valid: false, error: 'Already exists' };
+      }
+
+      return { valid: true, error: '', startSec, endSec };
+    }
+
+    function renderValidationState() {
+      if (!popoverEl) return;
+      const check = evaluateFormState();
+      const noticeEl = popoverEl.querySelector('[data-role="notice"]');
+      const submitBtn = popoverEl.querySelector('[data-role="submit-btn"]');
+
+      // Transient input warnings (e.g. blocked letters) take brief priority; blocking errors stay visible
+      noticeEl.textContent = warningText || check.error || '';
+      submitBtn.disabled = !check.valid;
+    }
+
     function resetFormForNewStamp() {
       if (!popoverEl) return;
       editingStampId = null;
+      warningText = '';
+      clearTimeout(warningTimer);
       const now = yt.getCurrentTime();
       popoverEl.querySelector('[data-role="start-input"]').value = formatTime(now);
       popoverEl.querySelector('[data-role="end-input"]').value = '';
@@ -215,6 +278,7 @@
       setSelectedColor(getState().settings?.defaultColor || COLORS.YELLOW);
       popoverEl.querySelector('[data-role="submit-btn"]').textContent = 'Highlight';
       setMode('point');
+      renderValidationState();
     }
 
     function bindPopoverEvents(pop) {
@@ -258,9 +322,11 @@
 
       pop.querySelector('[data-action="sync-start"]').addEventListener('click', () => {
         pop.querySelector('[data-role="start-input"]').value = formatTime(yt.getCurrentTime());
+        renderValidationState();
       });
       pop.querySelector('[data-action="sync-end"]').addEventListener('click', () => {
         pop.querySelector('[data-role="end-input"]').value = formatTime(yt.getCurrentTime());
+        renderValidationState();
       });
 
       pop.querySelector('[data-action="live-range"]').addEventListener('click', () => {
@@ -272,38 +338,36 @@
       const endInputEl = pop.querySelector('[data-role="end-input"]');
       const tagsInputEl = pop.querySelector('[data-role="tags-input"]');
 
-      bindTimeInput(startInputEl, { getMaxSeconds: () => yt.getDuration(), allowEmpty: false });
-      bindTimeInput(endInputEl, { getMaxSeconds: () => yt.getDuration(), allowEmpty: true });
+      bindTimeInput(startInputEl, {
+        getMaxSeconds: () => yt.getDuration(),
+        allowEmpty: false,
+        onWarning: showTransientWarning,
+        onChange: renderValidationState
+      });
+      bindTimeInput(endInputEl, {
+        getMaxSeconds: () => yt.getDuration(),
+        allowEmpty: true,
+        onWarning: showTransientWarning,
+        onChange: renderValidationState
+      });
       tagsInputEl.addEventListener('blur', () => {
         tagsInputEl.value = storage.normalizeTags(tagsInputEl.value).join(', ');
       });
 
-      pop.querySelector('[data-role="form"]').addEventListener('submit', async (e) => {
+      // Never auto-add via Enter/form submit — only clicking Highlight adds the timestamp
+      pop.querySelector('[data-role="form"]').addEventListener('submit', (e) => {
         e.preventDefault();
-        const maxDur = yt.getDuration();
-        const startParsed = coerceTimeSeconds(startInputEl.value, maxDur);
-        if (!startParsed) {
-          startInputEl.value = formatTime(yt.getCurrentTime());
-          startInputEl.focus();
+      });
+
+      pop.querySelector('[data-role="submit-btn"]').addEventListener('click', async () => {
+        const check = evaluateFormState();
+        if (!check.valid) {
+          renderValidationState();
           return;
         }
-        startInputEl.value = startParsed.formatted;
 
-        let startSec = startParsed.seconds;
-        let endSec = null;
-        if (mode === 'range') {
-          const endParsed = coerceTimeSeconds(endInputEl.value, maxDur);
-          if (endParsed) {
-            endInputEl.value = endParsed.formatted;
-            if (Math.abs(endParsed.seconds - startSec) > 0.5) {
-              if (endParsed.seconds < startSec) {
-                [startSec, endSec] = [endParsed.seconds, startSec];
-              } else {
-                endSec = endParsed.seconds;
-              }
-            }
-          }
-        }
+        startInputEl.value = formatTime(check.startSec);
+        if (check.endSec !== null) endInputEl.value = formatTime(check.endSec);
 
         const label = pop.querySelector('[data-role="note-input"]').value;
         const notes = pop.querySelector('[data-role="details-input"]').value;
@@ -312,11 +376,10 @@
         const editId = editingStampId;
 
         await onSaveStamp(
-          { id: editId || undefined, time: startSec, endTime: endSec, label, notes, tags, color },
+          { id: editId || undefined, time: check.startSec, endTime: check.endSec, label, notes, tags, color },
           Boolean(editId)
         );
 
-        // Keep popover open after highlighting so user can immediately see or add more moments
         resetFormForNewStamp();
         renderPopoverList();
       });
@@ -344,6 +407,7 @@
         const duration = yt.getDuration();
         endInput.value = formatTime(duration > 0 ? Math.min(startSec + 15, duration) : startSec + 15);
       }
+      renderValidationState();
     }
 
     function openPopover(options = {}) {
@@ -396,6 +460,7 @@
       pop.querySelector('[data-role="live-time"]').textContent = formatTime(now);
 
       renderPopoverList();
+      renderValidationState();
       pop.classList.add('is-open');
       syncIndicators();
       setTimeout(() => (options.editStamp ? noteInput : submitBtn).focus(), 30);
@@ -454,6 +519,7 @@
         bindDeleteConfirm(row.querySelector('.ytstamp-popover-item__del'), () => onDeleteStamp(stamp.id));
         listEl.appendChild(row);
       });
+      renderValidationState();
     }
 
     function syncIndicators() {

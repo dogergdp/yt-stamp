@@ -1140,6 +1140,17 @@ html, body {
   box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--text);
 }
 
+.composer__notice {
+  height: 16px;
+  line-height: 16px;
+  font-size: 11.5px;
+  color: var(--text);
+  opacity: 0.85;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .composer__more {
   display: flex;
   flex-direction: column;

@@ -4,7 +4,7 @@
 
   const ns = root.YTStamp = root.YTStamp || {};
   const { ICONS, COLORS, HIGHLIGHT_PALETTE } = ns.constants;
-  const { formatTime, formatStampRange, getStampDisplayLabel, coerceTimeSeconds, isRangeStamp, isStampActiveAt, getThumbnailUrl } = ns.time;
+  const { formatTime, formatStampRange, getStampDisplayLabel, coerceTimeSeconds, hasDuplicateStamp, isRangeStamp, isStampActiveAt, getThumbnailUrl } = ns.time;
   const { escapeHtml, isEditableTarget, bindDeleteConfirm, bindTimeInput } = ns.dom;
   const storage = ns.storage;
   const storyboard = ns.storyboard;
@@ -34,6 +34,8 @@
     let editingId = null;
     let moreOpen = false;
     let selectedColor = COLORS.YELLOW;
+    let warningText = '';
+    let warningTimer = null;
 
     function unmount() {
       panelEl?.remove();
@@ -98,6 +100,7 @@
         '      <input type="text" class="ytstamp-panel__input ytstamp-panel__input--time" data-role="c-end" placeholder="End (opt)" aria-label="End time (optional)" />' +
         '      <button type="button" class="ytstamp-panel__more-btn" data-action="toggle-more">More ▾</button>' +
         '    </div>' +
+        '    <div class="ytstamp-panel__notice" data-role="c-notice" aria-live="polite"></div>' +
         '    <div class="ytstamp-panel__more" data-role="c-more" hidden>' +
         '      <input type="text" class="ytstamp-panel__input" data-role="c-note" placeholder="Label (optional)" maxlength="240" aria-label="Label" />' +
         '      <div class="ytstamp-panel__composer-row">' +
@@ -108,7 +111,7 @@
         '    </div>' +
         '    <div class="ytstamp-panel__composer-actions">' +
         '      <button type="button" class="ytstamp-yt-pill ytstamp-yt-pill--secondary" data-action="cancel-composer">Cancel</button>' +
-        '      <button type="submit" class="ytstamp-yt-pill ytstamp-yt-pill--primary" data-role="c-submit">Highlight</button>' +
+        '      <button type="button" class="ytstamp-yt-pill ytstamp-yt-pill--primary" data-role="c-submit">Highlight</button>' +
         '    </div>' +
         '  </form>' +
         '  <div class="ytstamp-panel__list" data-role="panel-list"></div>' +
@@ -151,36 +154,35 @@
       const endInputEl = panel.querySelector('[data-role="c-end"]');
       const tagsInputEl = panel.querySelector('[data-role="c-tags"]');
 
-      bindTimeInput(startInputEl, { getMaxSeconds: () => yt.getDuration(), allowEmpty: false });
-      bindTimeInput(endInputEl, { getMaxSeconds: () => yt.getDuration(), allowEmpty: true });
+      bindTimeInput(startInputEl, {
+        getMaxSeconds: () => yt.getDuration(),
+        allowEmpty: false,
+        onWarning: showTransientWarning,
+        onChange: renderValidationState
+      });
+      bindTimeInput(endInputEl, {
+        getMaxSeconds: () => yt.getDuration(),
+        allowEmpty: true,
+        onWarning: showTransientWarning,
+        onChange: renderValidationState
+      });
       tagsInputEl.addEventListener('blur', () => {
         tagsInputEl.value = storage.normalizeTags(tagsInputEl.value).join(', ');
       });
 
-      panel.querySelector('[data-role="composer"]').addEventListener('submit', async (e) => {
+      panel.querySelector('[data-role="composer"]').addEventListener('submit', (e) => {
         e.preventDefault();
-        const maxDur = yt.getDuration();
-        const startParsed = coerceTimeSeconds(startInputEl.value, maxDur);
-        if (!startParsed) {
-          startInputEl.value = formatTime(yt.getCurrentTime());
-          startInputEl.focus();
+      });
+
+      panel.querySelector('[data-role="c-submit"]').addEventListener('click', async () => {
+        const check = evaluateComposerState();
+        if (!check.valid) {
+          renderValidationState();
           return;
         }
-        startInputEl.value = startParsed.formatted;
 
-        let startSec = startParsed.seconds;
-        let endSec = null;
-        const endParsed = endInputEl.value.trim() ? coerceTimeSeconds(endInputEl.value, maxDur) : null;
-        if (endParsed) {
-          endInputEl.value = endParsed.formatted;
-          if (Math.abs(endParsed.seconds - startSec) > 0.5) {
-            if (endParsed.seconds < startSec) {
-              [startSec, endSec] = [endParsed.seconds, startSec];
-            } else {
-              endSec = endParsed.seconds;
-            }
-          }
-        }
+        startInputEl.value = formatTime(check.startSec);
+        if (check.endSec !== null) endInputEl.value = formatTime(check.endSec);
 
         const label = panel.querySelector('[data-role="c-note"]').value;
         const tags = storage.normalizeTags(tagsInputEl.value);
@@ -190,8 +192,60 @@
         const id = editingId || undefined;
 
         closeComposer();
-        await onSaveStamp({ id, time: startSec, endTime: endSec, label, tags, notes, color }, wasEdit);
+        await onSaveStamp({ id, time: check.startSec, endTime: check.endSec, label, tags, notes, color }, wasEdit);
       });
+    }
+
+    function showTransientWarning(msg) {
+      warningText = msg || '';
+      clearTimeout(warningTimer);
+      renderValidationState();
+      if (warningText) {
+        warningTimer = setTimeout(() => {
+          warningText = '';
+          renderValidationState();
+        }, 2200);
+      }
+    }
+
+    function evaluateComposerState() {
+      if (!panelEl) return { valid: false, error: '' };
+      const startRaw = panelEl.querySelector('[data-role="c-start"]').value;
+      const endRaw = panelEl.querySelector('[data-role="c-end"]').value;
+      const maxDur = yt.getDuration();
+
+      const startParsed = coerceTimeSeconds(startRaw, maxDur);
+      if (!startParsed) {
+        return { valid: false, error: startRaw.trim() ? 'Invalid timestamp' : 'Enter a timestamp' };
+      }
+
+      let startSec = startParsed.seconds;
+      let endSec = null;
+      if (endRaw.trim()) {
+        const endParsed = coerceTimeSeconds(endRaw, maxDur);
+        if (!endParsed) return { valid: false, error: 'Invalid end time' };
+        if (Math.abs(endParsed.seconds - startSec) <= 0.5) {
+          return { valid: false, error: 'Range too short' };
+        }
+        if (endParsed.seconds < startSec) {
+          [startSec, endSec] = [endParsed.seconds, startSec];
+        } else {
+          endSec = endParsed.seconds;
+        }
+      }
+
+      if (hasDuplicateStamp(getState().stamps, { time: startSec, endTime: endSec, ignoreId: editingId })) {
+        return { valid: false, error: 'Already exists' };
+      }
+
+      return { valid: true, error: '', startSec, endSec };
+    }
+
+    function renderValidationState() {
+      if (!panelEl) return;
+      const check = evaluateComposerState();
+      panelEl.querySelector('[data-role="c-notice"]').textContent = warningText || check.error || '';
+      panelEl.querySelector('[data-role="c-submit"]').disabled = !check.valid;
     }
 
     function openComposer(editStamp) {
@@ -232,7 +286,10 @@
       }
 
       panelEl.querySelector('[data-role="composer"]').classList.add('is-open');
-      (editStamp ? noteInput : submitBtn).focus();
+      warningText = '';
+      clearTimeout(warningTimer);
+      renderValidationState();
+      (editStamp ? noteInput : startInput).focus();
     }
 
     function closeComposer() {
@@ -329,6 +386,7 @@
     function render() {
       renderToolbarState();
       renderList();
+      renderValidationState();
     }
 
     function updateLiveTime(formattedTime) {
