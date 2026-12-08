@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>YT Stamp — Timestamps Manager</title>
+  <link rel="stylesheet" href="manager.css" />
+</head>
+<body>
+  <!-- Sticky YouTube-Style Top Bar -->
+  <header class="topbar">
+    <div class="topbar__left">
+      <span class="brand-logo" aria-hidden="true">
+        <svg viewBox="0 0 28 28" width="28" height="28">
+          <rect x="1" y="1" width="26" height="26" rx="7" fill="#181818"/>
+          <rect x="4.5" y="4.5" width="19" height="12.5" rx="3.5" fill="#FF0033"/>
+          <polygon points="12,8.1 12,13.4 17,10.75" fill="#FFFFFF"/>
+          <rect x="4.5" y="20" width="19" height="2.8" rx="1.4" fill="#525252"/>
+          <rect x="8.5" y="19.7" width="8.5" height="3.4" rx="1.7" fill="#FFD600"/>
+          <rect x="19" y="19.7" width="3.2" height="3.4" rx="1.6" fill="#FFE033"/>
+        </svg>
+      </span>
+      <span class="brand-title">YT Stamp</span>
+    </div>
+
+    <div class="topbar__search">
+      <div class="search-pill">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+          <circle cx="11" cy="11" r="7"/>
+          <line x1="20" y1="20" x2="16.2" y2="16.2"/>
+        </svg>
+        <input type="search" id="searchInput" class="search-pill__input" placeholder="Search videos, labels, notes, tags..." autocomplete="off" />
+      </div>
+    </div>
+
+    <div class="topbar__actions">
+      <button type="button" class="pill-btn pill-btn--secondary" id="cloudBtn">
+        <span class="status-dot" id="cloudStatusDot"></span>
+        <span id="cloudBtnLabel">Cloud sync</span>
+      </button>
+      <button type="button" class="pill-btn pill-btn--secondary" id="importBtn">Import</button>
+      <button type="button" class="pill-btn pill-btn--secondary" id="exportAllBtn" disabled>Export all</button>
+      <input type="file" id="importFileInput" accept="application/json,.json" hidden />
+      <button type="button" class="icon-btn" id="themeBtn" title="Switch theme" aria-label="Switch theme">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="4"/>
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <!-- YouTube-Style Left Sidebar -->
+    <aside class="sidebar">
+      <nav class="nav-group">
+        <button type="button" class="nav-item is-active" id="navAll">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M6 4h12a1 1 0 0 1 1 1v15l-7-4-7 4V5a1 1 0 0 1 1-1z"/>
+          </svg>
+          <span>All videos</span>
+          <span class="nav-count" id="totalVideosCount">0</span>
+        </button>
+      </nav>
+
+      <section class="nav-section">
+        <h2 class="nav-heading">Folders</h2>
+        <div class="nav-list" id="foldersNav"></div>
+      </section>
+
+      <section class="nav-section">
+        <h2 class="nav-heading">Tags</h2>
+        <div class="tag-cloud" id="tagsNav"></div>
+      </section>
+
+      <section class="nav-section">
+        <h2 class="nav-heading">Timeline color</h2>
+        <div class="swatches" id="colorFilterRow"></div>
+      </section>
+
+      <div class="sidebar-stats" id="sidebarStats">0 videos · 0 timestamps</div>
+    </aside>
+
+    <!-- Main Library Canvas -->
+    <main class="main">
+      <div class="main-header">
+        <div class="main-header__left">
+          <h1 class="main-title" id="viewHeading">All videos</h1>
+          <button type="button" class="text-btn" id="clearFiltersBtn" hidden>Clear filters</button>
+        </div>
+        <div class="main-header__right">
+          <select id="sortSelect" class="select-pill" aria-label="Sort videos">
+            <option value="recent">Recently updated</option>
+            <option value="most">Most timestamps</option>
+            <option value="title">Title (A–Z)</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="videosContainer" class="videos-container"></div>
+    </main>
+  </div>
+
+  <!-- Shared datalist for folder autocomplete -->
+  <datalist id="allFoldersDatalist"></datalist>
+
+  <!-- Edit Timestamp Modal -->
+  <div class="modal-backdrop" id="editModalBackdrop" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="editModalTitle">
+      <div class="modal__header">
+        <h2 class="modal__title" id="editModalTitle">Edit timestamp</h2>
+        <button type="button" class="icon-btn" id="closeEditModalBtn" aria-label="Close">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+      <form class="modal__body" id="editStampForm">
+        <div class="form-row">
+          <label class="form-field">
+            <span class="form-field__label">Start time</span>
+            <input type="text" id="editStartInput" class="input" placeholder="0:00" required />
+          </label>
+          <label class="form-field">
+            <span class="form-field__label">End time (optional)</span>
+            <input type="text" id="editEndInput" class="input" placeholder="e.g. 1:45" />
+          </label>
+        </div>
+
+        <button type="button" class="text-btn" id="editMoreToggle">More options ▾</button>
+
+        <div class="form-more" id="editMoreSection" hidden>
+          <label class="form-field">
+            <span class="form-field__label">Label</span>
+            <input type="text" id="editLabelInput" class="input" placeholder="Short title..." maxlength="240" />
+          </label>
+          <div class="form-field">
+            <span class="form-field__label">Timeline color</span>
+            <div class="swatches" id="editColorSwatches"></div>
+          </div>
+          <label class="form-field">
+            <span class="form-field__label">Tags</span>
+            <input type="text" id="editTagsInput" class="input" placeholder="quote, code, reference..." />
+          </label>
+          <label class="form-field">
+            <span class="form-field__label">Notes</span>
+            <textarea id="editNotesInput" class="input input--textarea" rows="3" placeholder="Additional notes..." maxlength="2000"></textarea>
+          </label>
+        </div>
+
+        <div class="modal__footer">
+          <button type="button" class="pill-btn pill-btn--secondary" id="cancelEditModalBtn">Cancel</button>
+          <button type="submit" class="pill-btn pill-btn--primary">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Cloud Sync Modal -->
+  <div class="modal-backdrop" id="cloudModalBackdrop" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="cloudModalTitle">
+      <div class="modal__header">
+        <h2 class="modal__title" id="cloudModalTitle">Cloudflare D1 Sync</h2>
+        <button type="button" class="icon-btn" id="closeCloudModalBtn" aria-label="Close">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+      <div class="modal__body">
+        <div class="cloud-summary" id="cloudSummaryText">Local storage only</div>
+        <div class="cloud-error" id="cloudErrorText" hidden></div>
+
+        <div class="cloud-quick-actions" id="cloudQuickActions" hidden>
+          <button type="button" class="pill-btn pill-btn--secondary" id="modalSyncNowBtn">Sync now</button>
+          <button type="button" class="pill-btn pill-btn--secondary" id="modalFullRestoreBtn">Full restore</button>
+          <button type="button" class="text-btn text-btn--danger" id="modalDisconnectBtn">Disconnect</button>
+        </div>
+
+        <form class="cloud-form" id="cloudForm">
+          <label class="form-field">
+            <span class="form-field__label">Cloudflare Worker URL</span>
+            <input type="url" id="cloudEndpointInput" class="input" placeholder="https://yt-stamp-sync.yourname.workers.dev" autocomplete="off" />
+          </label>
+          <label class="form-field">
+            <span class="form-field__label">API Token</span>
+            <input type="password" id="cloudTokenInput" class="input" placeholder="Your Worker API_TOKEN secret" autocomplete="off" />
+          </label>
+          <div class="modal__footer">
+            <button type="button" class="pill-btn pill-btn--secondary" id="cancelCloudModalBtn">Close</button>
+            <button type="submit" class="pill-btn pill-btn--primary" id="cloudConnectBtn">Connect &amp; Sync</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="snackbar" id="snackbar" role="status" aria-live="polite"></div>
+
+  <script src="../shared/browser-api.js"></script>
+  <script src="../shared/constants.js"></script>
+  <script src="../shared/time.js"></script>
+  <script src="../shared/dom.js"></script>
+  <script src="../shared/storage.js"></script>
+  <script src="../shared/storyboard.js"></script>
+  <script src="manager.js"></script>
+</body>
+</html>

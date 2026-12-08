@@ -76,6 +76,44 @@
     video.currentTime = Math.max(0, clamped);
   }
 
+  /**
+   * Capture a compact 16:9 JPEG frame thumbnail of the current video frame.
+   * Returns '' safely if video isn't ready or canvas is CORS-tainted.
+   */
+  function captureFrameThumbnail() {
+    try {
+      const video = getVideoEl();
+      if (!video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) {
+        return '';
+      }
+      const width = 160;
+      const height = 90;
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return '';
+
+      // Center-crop to 16:9
+      const videoRatio = video.videoWidth / video.videoHeight;
+      const targetRatio = width / height;
+      let sx = 0, sy = 0, sw = video.videoWidth, sh = video.videoHeight;
+      if (videoRatio > targetRatio) {
+        sw = video.videoHeight * targetRatio;
+        sx = (video.videoWidth - sw) / 2;
+      } else if (videoRatio < targetRatio) {
+        sh = video.videoWidth / targetRatio;
+        sy = (video.videoHeight - sh) / 2;
+      }
+
+      ctx.drawImage(video, sx, sy, sw, sh, 0, 0, width, height);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.68);
+      return dataUrl && dataUrl.length <= 32000 ? dataUrl : '';
+    } catch (_) {
+      return '';
+    }
+  }
+
   function getVideoMeta(videoId) {
     const titleEl = document.querySelector(SELECTORS.title);
     const channelEl = document.querySelector(SELECTORS.channel);
@@ -111,6 +149,7 @@
     getDuration,
     isPaused,
     seekTo,
+    captureFrameThumbnail,
     getVideoMeta
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -90,6 +90,12 @@
     api.tabs.create({ url });
   }
 
+  function getExtensionUrl(path) {
+    const api = getApi();
+    if (api?.runtime?.getURL) return api.runtime.getURL(path);
+    return path;
+  }
+
   ns.browserApi = {
     get raw() {
       return getApi();
@@ -103,7 +109,8 @@
     sendTabMessage,
     queryTabs,
     getTab,
-    openTab
+    openTab,
+    getExtensionUrl
   };
 
   if (typeof module !== 'undefined' && module.exports) {

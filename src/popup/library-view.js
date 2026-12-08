@@ -4,8 +4,8 @@
 
   const ns = root.YTStamp = root.YTStamp || {};
   const { ICONS, COLORS, HIGHLIGHT_PALETTE } = ns.constants;
-  const { formatStampRange, sortStamps, buildVideoUrl, getThumbnailUrl } = ns.time;
-  const { escapeHtml, downloadJson } = ns.dom;
+  const { formatStampRange, getStampDisplayLabel, sortStamps, buildVideoUrl, getThumbnailUrl } = ns.time;
+  const { escapeHtml, downloadJson, bindDeleteConfirm } = ns.dom;
   const storage = ns.storage;
   const api = ns.browserApi;
 
@@ -108,6 +108,7 @@
         .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
 
       els.countBadge.textContent = String(allRecords.length);
+      els.exportAllBtn.disabled = allRecords.length === 0;
 
       const query = searchQuery.trim().toLowerCase();
       const filtered = allRecords.filter((rec) => matchesFilters(rec, query));
@@ -152,25 +153,26 @@
 
       card.querySelector('.lib-card__thumb').addEventListener('click', () => openAt(0));
       card.querySelector('.lib-card__title').addEventListener('click', () => openAt(0));
-      card.querySelector('[data-action="delete-video"]').addEventListener('click', async () => {
+      bindDeleteConfirm(card.querySelector('[data-action="delete-video"]'), async () => {
         await storage.clearVideoStamps(rec.videoId);
         await onRefreshStorage();
         onNotify('Removed video highlights');
       });
 
       const chipsEl = card.querySelector('.lib-card__chips');
-      for (const stamp of sorted.slice(0, MAX_CHIPS_PER_CARD)) {
+      sorted.slice(0, MAX_CHIPS_PER_CARD).forEach((stamp, idx) => {
         const chip = document.createElement('button');
         chip.type = 'button';
         chip.className = 'lib-chip';
-        const tooltipParts = [formatStampRange(stamp), stamp.label, stamp.notes].filter(Boolean);
+        const displayLabel = getStampDisplayLabel(stamp, idx);
+        const tooltipParts = [formatStampRange(stamp), displayLabel, stamp.notes].filter(Boolean);
         chip.title = tooltipParts.join(' — ');
         chip.innerHTML =
           `<span class="lib-chip__time">${escapeHtml(formatStampRange(stamp))}</span>` +
-          (stamp.label ? `<span class="lib-chip__note">${escapeHtml(stamp.label)}</span>` : '');
+          `<span class="lib-chip__note">${escapeHtml(displayLabel)}</span>`;
         chip.addEventListener('click', () => openAt(stamp.time));
         chipsEl.appendChild(chip);
-      }
+      });
 
       if (sorted.length > MAX_CHIPS_PER_CARD) {
         const more = document.createElement('span');

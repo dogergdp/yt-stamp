@@ -1,12 +1,13 @@
-/* YouTube watch-page collapsible Timestamps engagement panel */
+/* Simplified YouTube Chapters-style watch-page Timestamps panel with per-stamp thumbnails */
 (function (root) {
   'use strict';
 
   const ns = root.YTStamp = root.YTStamp || {};
   const { ICONS, COLORS, HIGHLIGHT_PALETTE } = ns.constants;
-  const { formatTime, formatStampRange, parseTime, isRangeStamp, isStampActiveAt } = ns.time;
-  const { escapeHtml, isEditableTarget } = ns.dom;
+  const { formatTime, formatStampRange, getStampDisplayLabel, parseTime, isRangeStamp, isStampActiveAt, getThumbnailUrl } = ns.time;
+  const { escapeHtml, isEditableTarget, bindDeleteConfirm } = ns.dom;
   const storage = ns.storage;
+  const storyboard = ns.storyboard;
   const yt = ns.youtube;
 
   function renderSwatchesHtml(selectedHex) {
@@ -26,15 +27,26 @@
     onToggleLiveRange,
     onCopyAll,
     onExportVideo,
+    onOpenManager,
     onToggleCollapsed
   }) {
     let panelEl = null;
     let editingId = null;
+    let moreOpen = false;
     let selectedColor = COLORS.YELLOW;
 
     function unmount() {
       panelEl?.remove();
       panelEl = null;
+    }
+
+    function setMoreOpen(open) {
+      moreOpen = Boolean(open);
+      if (!panelEl) return;
+      panelEl.querySelector('[data-role="c-more"]').hidden = !moreOpen;
+      panelEl.querySelector('[data-action="toggle-more"]').textContent = moreOpen
+        ? 'Less ▴'
+        : 'More ▾';
     }
 
     function setSelectedColor(hex) {
@@ -69,8 +81,9 @@
         '    <span class="ytstamp-panel__count" data-role="panel-count">0</span>' +
         '  </div>' +
         '  <div class="ytstamp-panel__header-actions">' +
-        `    <button type="button" class="ytstamp-panel__icon-btn" data-action="copy-all" title="Copy timestamps">${ICONS.copy}</button>` +
-        `    <button type="button" class="ytstamp-panel__icon-btn" data-action="export" title="Export JSON">${ICONS.download}</button>` +
+        `    <button type="button" class="ytstamp-panel__icon-btn" data-action="copy-all" title="Copy timestamps" disabled>${ICONS.copy}</button>` +
+        `    <button type="button" class="ytstamp-panel__icon-btn" data-action="export" title="Download JSON" disabled>${ICONS.download}</button>` +
+        `    <button type="button" class="ytstamp-panel__icon-btn" data-action="open-manager" title="Open full manager">${ICONS.external}</button>` +
         `    <button type="button" class="ytstamp-panel__icon-btn" data-action="toggle-collapse" title="Expand / collapse"><span class="ytstamp-panel__chevron">${ICONS.chevronDown}</span></button>` +
         '  </div>' +
         '</div>' +
@@ -83,23 +96,22 @@
         '    <div class="ytstamp-panel__composer-row">' +
         '      <input type="text" class="ytstamp-panel__input ytstamp-panel__input--time" data-role="c-start" placeholder="0:00" aria-label="Start time" />' +
         '      <input type="text" class="ytstamp-panel__input ytstamp-panel__input--time" data-role="c-end" placeholder="End (opt)" aria-label="End time (optional)" />' +
-        '      <input type="text" class="ytstamp-panel__input" data-role="c-note" placeholder="Title..." maxlength="240" aria-label="Timestamp title" />' +
+        '      <button type="button" class="ytstamp-panel__more-btn" data-action="toggle-more">More ▾</button>' +
         '    </div>' +
-        '    <div class="ytstamp-panel__composer-row">' +
-        `      <div class="ytstamp-swatches" data-role="c-swatches">${renderSwatchesHtml(COLORS.YELLOW)}</div>` +
-        '      <input type="text" class="ytstamp-panel__input" data-role="c-tags" placeholder="Tags (comma-separated)" aria-label="Tags" />' +
+        '    <div class="ytstamp-panel__more" data-role="c-more" hidden>' +
+        '      <input type="text" class="ytstamp-panel__input" data-role="c-note" placeholder="Label (optional)" maxlength="240" aria-label="Label" />' +
+        '      <div class="ytstamp-panel__composer-row">' +
+        `        <div class="ytstamp-swatches" data-role="c-swatches">${renderSwatchesHtml(COLORS.YELLOW)}</div>` +
+        '        <input type="text" class="ytstamp-panel__input" data-role="c-tags" placeholder="Tags (comma-separated)" aria-label="Tags" />' +
+        '      </div>' +
+        '      <textarea class="ytstamp-panel__input" data-role="c-details" rows="2" placeholder="Notes (optional)..." maxlength="2000" aria-label="Notes"></textarea>' +
         '    </div>' +
-        '    <textarea class="ytstamp-panel__input" data-role="c-details" rows="2" placeholder="Additional notes (optional)..." maxlength="2000" aria-label="Additional notes"></textarea>' +
         '    <div class="ytstamp-panel__composer-actions">' +
         '      <button type="button" class="ytstamp-yt-pill ytstamp-yt-pill--secondary" data-action="cancel-composer">Cancel</button>' +
         '      <button type="submit" class="ytstamp-yt-pill ytstamp-yt-pill--primary" data-role="c-submit">Highlight</button>' +
         '    </div>' +
         '  </form>' +
         '  <div class="ytstamp-panel__list" data-role="panel-list"></div>' +
-        '  <div class="ytstamp-panel__footer">' +
-        '    <span>Alt+M mark · Alt+Shift+M quick</span>' +
-        '    <span>Alt+[ / ] jump</span>' +
-        '  </div>' +
         '</div>';
 
       bindEvents(panelEl);
@@ -123,12 +135,14 @@
         });
       });
 
+      panel.querySelector('[data-action="toggle-more"]').addEventListener('click', () => setMoreOpen(!moreOpen));
       panel.querySelectorAll('[data-color]').forEach((btn) => {
         btn.addEventListener('click', () => setSelectedColor(btn.dataset.color));
       });
 
       panel.querySelector('[data-action="copy-all"]').addEventListener('click', onCopyAll);
       panel.querySelector('[data-action="export"]').addEventListener('click', onExportVideo);
+      panel.querySelector('[data-action="open-manager"]').addEventListener('click', onOpenManager);
       panel.querySelector('[data-action="open-composer"]').addEventListener('click', () => openComposer());
       panel.querySelector('[data-action="toggle-range"]').addEventListener('click', onToggleLiveRange);
       panel.querySelector('[data-action="cancel-composer"]').addEventListener('click', closeComposer);
@@ -169,27 +183,33 @@
       const submitBtn = panelEl.querySelector('[data-role="c-submit"]');
 
       if (editStamp) {
+        const idx = getState().stamps.findIndex((s) => s.id === editStamp.id);
         editingId = editStamp.id;
         startInput.value = formatTime(editStamp.time);
         endInput.value = isRangeStamp(editStamp) ? formatTime(editStamp.endTime) : '';
         noteInput.value = editStamp.label || '';
+        noteInput.placeholder = `Timestamp #${idx >= 0 ? idx + 1 : 1}`;
         tagsInput.value = (editStamp.tags || []).join(', ');
         detailsInput.value = editStamp.notes || '';
         setSelectedColor(editStamp.color || COLORS.YELLOW);
+        setMoreOpen(true);
         submitBtn.textContent = 'Save';
       } else {
+        const nextNum = (getState().stamps?.length || 0) + 1;
         editingId = null;
         startInput.value = formatTime(yt.getCurrentTime());
         endInput.value = '';
         noteInput.value = '';
+        noteInput.placeholder = `Timestamp #${nextNum}`;
         tagsInput.value = '';
         detailsInput.value = '';
         setSelectedColor(getState().settings?.defaultColor || COLORS.YELLOW);
+        setMoreOpen(false);
         submitBtn.textContent = 'Highlight';
       }
 
       panelEl.querySelector('[data-role="composer"]').classList.add('is-open');
-      noteInput.focus();
+      (editStamp ? noteInput : submitBtn).focus();
     }
 
     function closeComposer() {
@@ -199,7 +219,7 @@
 
     function renderToolbarState() {
       if (!panelEl) return;
-      const { activeRangeStart } = getState();
+      const { activeRangeStart, stamps } = getState();
       const rangeBtn = panelEl.querySelector('[data-action="toggle-range"]');
       const rangeLabel = panelEl.querySelector('[data-role="range-label"]');
       const recording = activeRangeStart !== null;
@@ -207,11 +227,15 @@
       rangeBtn.classList.toggle('ytstamp-yt-pill--recording', recording);
       rangeBtn.classList.toggle('ytstamp-yt-pill--secondary', !recording);
       rangeLabel.textContent = recording ? `End (${formatTime(activeRangeStart)}–)` : 'Range';
+
+      const empty = stamps.length === 0;
+      panelEl.querySelector('[data-action="copy-all"]').disabled = empty;
+      panelEl.querySelector('[data-action="export"]').disabled = empty;
     }
 
     function renderList() {
       if (!panelEl) return;
-      const { stamps } = getState();
+      const { videoId, stamps } = getState();
       const listEl = panelEl.querySelector('[data-role="panel-list"]');
       panelEl.querySelector('[data-role="panel-count"]').textContent = String(stamps.length);
       listEl.innerHTML = '';
@@ -219,34 +243,38 @@
       if (stamps.length === 0) {
         const empty = document.createElement('div');
         empty.className = 'ytstamp-panel__empty';
-        empty.innerHTML =
-          'Mark moments to highlight them on the timeline.<br/>' +
-          'Press <kbd>Alt</kbd> + <kbd>M</kbd> or click <strong>Mark</strong> above.';
+        empty.innerHTML = 'No timestamps yet. Click <strong>Mark</strong> or press <kbd>Alt</kbd>+<kbd>M</kbd>.';
         listEl.appendChild(empty);
         return;
       }
 
       const currentTime = yt.getCurrentTime();
-      for (const stamp of stamps) {
+      const duration = yt.getDuration();
+      const fallbackUrl = videoId ? getThumbnailUrl(videoId) : '';
+
+      stamps.forEach((stamp, index) => {
         const isRange = isRangeStamp(stamp);
         const active = isStampActiveAt(stamp, currentTime);
-        const tagsHtml = stamp.tags?.length
-          ? `<div class="ytstamp-row__tags">${stamp.tags.map((t) => `<span class="ytstamp-tag-pill">#${escapeHtml(t)}</span>`).join('')}</div>`
-          : '';
+        const displayLabel = getStampDisplayLabel(stamp, index);
+        const labelHtml = `<div class="ytstamp-row__label${stamp.label ? '' : ' ytstamp-row__label--empty'}">${escapeHtml(displayLabel)}</div>`;
         const notesHtml = stamp.notes
           ? `<div class="ytstamp-row__notes">${escapeHtml(stamp.notes)}</div>`
+          : '';
+        const tagsHtml = stamp.tags?.length
+          ? `<div class="ytstamp-row__tags">${stamp.tags.map((t) => `<span class="ytstamp-tag-pill">#${escapeHtml(t)}</span>`).join('')}</div>`
           : '';
 
         const row = document.createElement('div');
         row.className = `ytstamp-row${active ? ' ytstamp-row--active' : ''}`;
         row.dataset.stampId = stamp.id;
         row.innerHTML =
+          '<div class="ytstamp-row__thumb ytstamp-thumb--loading" aria-hidden="true"></div>' +
           '<div class="ytstamp-row__main">' +
           '  <div class="ytstamp-row__top">' +
           `    <span class="ytstamp-row__chip">${escapeHtml(formatStampRange(stamp))}</span>` +
           (isRange ? '<span class="ytstamp-row__tag">Range</span>' : '') +
           '  </div>' +
-          `  <div class="ytstamp-row__label${stamp.label ? '' : ' ytstamp-row__label--empty'}">${escapeHtml(stamp.label || 'Highlighted moment')}</div>` +
+          labelHtml +
           notesHtml +
           tagsHtml +
           '</div>' +
@@ -255,18 +283,24 @@
           `  <button type="button" class="ytstamp-panel__icon-btn" data-action="delete" title="Delete">${ICONS.trash}</button>` +
           '</div>';
 
+        const thumbEl = row.querySelector('.ytstamp-row__thumb');
+        storyboard?.applyTimestampThumbnail(thumbEl, {
+          videoId,
+          time: stamp.time,
+          duration,
+          minWidth: 320,
+          fallbackUrl
+        });
+
         row.addEventListener('click', () => onSeek(stamp.time));
         row.querySelector('[data-action="edit"]').addEventListener('click', (e) => {
           e.stopPropagation();
           openComposer(stamp);
         });
-        row.querySelector('[data-action="delete"]').addEventListener('click', (e) => {
-          e.stopPropagation();
-          onDeleteStamp(stamp.id);
-        });
+        bindDeleteConfirm(row.querySelector('[data-action="delete"]'), () => onDeleteStamp(stamp.id));
 
         listEl.appendChild(row);
-      }
+      });
     }
 
     function render() {

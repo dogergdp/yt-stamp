@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS stamps (
   notes      TEXT NOT NULL DEFAULT '',
   tags_json  TEXT NOT NULL DEFAULT '[]',
   color      TEXT NOT NULL DEFAULT '#FFD600',
+  thumb      TEXT NOT NULL DEFAULT '',
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
   deleted_at INTEGER,

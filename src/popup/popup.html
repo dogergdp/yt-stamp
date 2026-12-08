@@ -31,6 +31,19 @@
         <button
           type="button"
           class="icon-btn"
+          id="openManagerBtn"
+          title="Open full manager webpage"
+          aria-label="Open full manager webpage"
+        >
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 3h7v7"/>
+            <path d="M10 14 21 3"/>
+            <path d="M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/>
+          </svg>
+        </button>
+        <button
+          type="button"
+          class="icon-btn"
           id="togglePanelBtn"
           title="Toggle watch-page Timestamps panel"
           aria-label="Toggle watch-page Timestamps panel"
@@ -145,24 +158,26 @@
               </div>
             </div>
 
-            <div class="field-box">
-              <input type="text" id="noteInput" class="field-box__input" placeholder="Title for this moment (optional)..." maxlength="240" autocomplete="off" />
-            </div>
-
-            <div class="meta-fields">
-              <div class="swatches" id="colorSwatches" role="radiogroup" aria-label="Highlight color"></div>
-              <div class="field-box field-box--tags">
-                <input type="text" id="tagsInput" class="field-box__input" placeholder="Tags: quote, tip..." autocomplete="off" />
+            <div class="composer__more" id="composerMore" hidden>
+              <div class="field-box">
+                <input type="text" id="noteInput" class="field-box__input" placeholder="Label (optional)..." maxlength="240" autocomplete="off" />
               </div>
-            </div>
 
-            <div class="field-box" id="detailsBox" hidden>
-              <textarea id="detailsInput" class="field-box__textarea" rows="2" placeholder="Detailed notes or takeaways..." maxlength="2000"></textarea>
+              <div class="meta-fields">
+                <div class="swatches" id="colorSwatches" role="radiogroup" aria-label="Highlight color"></div>
+                <div class="field-box field-box--tags">
+                  <input type="text" id="tagsInput" class="field-box__input" placeholder="Tags: quote, tip..." autocomplete="off" />
+                </div>
+              </div>
+
+              <div class="field-box">
+                <textarea id="detailsInput" class="field-box__textarea" rows="2" placeholder="Notes (optional)..." maxlength="2000"></textarea>
+              </div>
             </div>
           </div>
 
           <div class="composer__footer">
-            <button type="button" class="text-btn" id="toggleDetailsBtn">+ Add notes</button>
+            <button type="button" class="text-btn" id="toggleMoreBtn">More ▾</button>
             <div class="composer__btns">
               <button type="button" class="pill-btn pill-btn--ghost" id="cancelEditBtn" hidden>Cancel</button>
               <button type="submit" class="pill-btn pill-btn--primary" id="submitBtn">Highlight</button>
@@ -274,7 +289,7 @@
         </form>
 
         <p class="sync-note">
-          Tip: Add <code>YTSTAMP_CLOUD_URL</code> and <code>YTSTAMP_API_TOKEN</code> to a local <code>.env</code> before <code>npm run build</code> to auto-connect on every fresh install.
+          Tip: Copy <code>config.env.example</code> to <code>config.env</code> with your Worker URL and token to auto-connect on load — no terminal needed.
         </p>
       </div>
     </main>
@@ -289,12 +304,12 @@
     <div class="snackbar" id="snackbar" role="status" aria-live="polite"></div>
   </div>
 
-  <script src="../shared/env-config.js"></script>
   <script src="../shared/browser-api.js"></script>
   <script src="../shared/constants.js"></script>
   <script src="../shared/time.js"></script>
   <script src="../shared/dom.js"></script>
   <script src="../shared/storage.js"></script>
+  <script src="../shared/storyboard.js"></script>
   <script src="current-video-view.js"></script>
   <script src="library-view.js"></script>
   <script src="sync-view.js"></script>

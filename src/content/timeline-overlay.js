@@ -4,7 +4,7 @@
 
   const ns = root.YTStamp = root.YTStamp || {};
   const { COLORS, THRESHOLDS } = ns.constants;
-  const { isRangeStamp, isStampActiveAt, formatStampRange } = ns.time;
+  const { isRangeStamp, isStampActiveAt, formatStampRange, getStampDisplayLabel } = ns.time;
   const yt = ns.youtube;
 
   function createTimelineOverlay({ onSeek }) {
@@ -38,14 +38,14 @@
       return true;
     }
 
-    function showTooltip(stamp, anchorPercent) {
+    function showTooltip(stamp, index, anchorPercent) {
       if (!tooltipEl) return;
       const timeEl = tooltipEl.querySelector('.ytstamp-timeline-tooltip__time');
       const labelEl = tooltipEl.querySelector('.ytstamp-timeline-tooltip__label');
 
       timeEl.textContent = formatStampRange(stamp);
       const tagText = stamp.tags?.length ? ` · ${stamp.tags.map((t) => `#${t}`).join(' ')}` : '';
-      labelEl.textContent = ((stamp.label || '').trim() || 'Highlighted moment') + tagText;
+      labelEl.textContent = getStampDisplayLabel(stamp, index) + tagText;
 
       tooltipEl.style.left = `${Math.max(8, Math.min(92, anchorPercent))}%`;
       tooltipEl.classList.add('is-visible');
@@ -55,7 +55,7 @@
       tooltipEl?.classList.remove('is-visible');
     }
 
-    function buildMarkerElement(stamp, duration, currentTime) {
+    function buildMarkerElement(stamp, index, duration, currentTime) {
       const isRange = isRangeStamp(stamp);
       const color = stamp.color || COLORS.YELLOW;
       const startPct = Math.max(0, Math.min(100, (stamp.time / duration) * 100));
@@ -78,7 +78,7 @@
         marker.classList.add('ytstamp-marker--active');
       }
 
-      marker.addEventListener('mouseenter', () => showTooltip(stamp, anchorPct));
+      marker.addEventListener('mouseenter', () => showTooltip(stamp, index, anchorPct));
       marker.addEventListener('mouseleave', hideTooltip);
 
       let pointerDownX = 0;
@@ -125,9 +125,9 @@
       if (!duration) return;
 
       const currentTime = yt.getCurrentTime();
-      for (const stamp of stamps) {
-        layerEl.appendChild(buildMarkerElement(stamp, duration, currentTime));
-      }
+      stamps.forEach((stamp, index) => {
+        layerEl.appendChild(buildMarkerElement(stamp, index, duration, currentTime));
+      });
       renderLivePreview(activeRangeStart, duration);
     }
 

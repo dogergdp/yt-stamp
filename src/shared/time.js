@@ -104,11 +104,17 @@
     });
   }
 
+  function getStampDisplayLabel(stamp, index = 0) {
+    const label = (stamp?.label || '').trim();
+    if (label) return label;
+    return `Timestamp #${index + 1}`;
+  }
+
   function formatStampsForCopy(stamps, videoTitle) {
-    const lines = sortStamps(stamps).map((stamp) => {
+    const lines = sortStamps(stamps).map((stamp, idx) => {
       const range = formatStampRange(stamp);
-      const label = (stamp.label || '').trim();
-      return label ? `${range} ${label}` : range;
+      const label = getStampDisplayLabel(stamp, idx);
+      return `${range} ${label}`;
     });
     return videoTitle ? `${videoTitle}\n${lines.join('\n')}` : lines.join('\n');
   }
@@ -118,6 +124,7 @@
     isStampActiveAt,
     formatTime,
     formatStampRange,
+    getStampDisplayLabel,
     parseTime,
     extractVideoId,
     buildVideoUrl,

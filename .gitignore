@@ -1,7 +1,6 @@
-dist/
+config.env
 .env
 .env.*
-!.env.example
 cloud/.dev.vars
 cloud/.wrangler/
 .DS_Store

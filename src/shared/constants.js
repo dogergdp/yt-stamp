@@ -15,11 +15,13 @@
 
   const MESSAGES = Object.freeze({
     GET_STATE: 'YTSTAMP_GET_STATE',
+    CAPTURE_FRAME: 'YTSTAMP_CAPTURE_FRAME',
     SEEK: 'YTSTAMP_SEEK',
     START_RANGE: 'YTSTAMP_START_RANGE',
     FINISH_RANGE: 'YTSTAMP_FINISH_RANGE',
     CANCEL_RANGE: 'YTSTAMP_CANCEL_RANGE',
     OPEN_POPOVER: 'YTSTAMP_OPEN_POPOVER',
+    OPEN_MANAGER: 'YTSTAMP_OPEN_MANAGER',
     SYNC_MUTATION: 'YTSTAMP_SYNC_MUTATION',
     SYNC_NOW: 'YTSTAMP_SYNC_NOW',
     SYNC_FETCH_VIDEO: 'YTSTAMP_SYNC_FETCH_VIDEO',
@@ -66,6 +68,7 @@
     ACTIVE_POINT_WINDOW: 1.25,
     MAX_LABEL_LENGTH: 240,
     MAX_NOTES_LENGTH: 2000,
+    MAX_THUMB_LENGTH: 32000,
     MAX_FOLDER_LENGTH: 60,
     MAX_TAG_LENGTH: 32,
     MAX_TAGS_PER_STAMP: 10,
@@ -94,7 +97,9 @@
     trash:
       '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>',
     folder:
-      '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>'
+      '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>',
+    external:
+      '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3h7v7"/><path d="M10 14 21 3"/><path d="M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/></svg>'
   });
 
   ns.constants = {

@@ -40,11 +40,47 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  /**
+   * Two-step inline delete confirmation (fullscreen-safe, avoids window.confirm).
+   * First click switches button to "Sure?" for 3s; second click runs onConfirm().
+   */
+  function bindDeleteConfirm(button, onConfirm, confirmLabel = 'Sure?') {
+    if (!button) return;
+    let armed = false;
+    let timer = null;
+    const originalHtml = button.innerHTML;
+    const originalTitle = button.getAttribute('title') || '';
+
+    function reset() {
+      armed = false;
+      clearTimeout(timer);
+      button.classList.remove('is-confirm-delete');
+      button.innerHTML = originalHtml;
+      if (originalTitle) button.setAttribute('title', originalTitle);
+    }
+
+    button.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!armed) {
+        armed = true;
+        button.classList.add('is-confirm-delete');
+        button.textContent = confirmLabel;
+        button.setAttribute('title', 'Click again to confirm deletion');
+        clearTimeout(timer);
+        timer = setTimeout(reset, 3200);
+        return;
+      }
+      reset();
+      onConfirm();
+    });
+  }
+
   ns.dom = {
     escapeHtml,
     isEditableTarget,
     copyText,
-    downloadJson
+    downloadJson,
+    bindDeleteConfirm
   };
 
   if (typeof module !== 'undefined' && module.exports) {

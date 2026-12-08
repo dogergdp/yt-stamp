@@ -28,18 +28,29 @@
       "128": "icons/icon128.png"
     }
   },
+  "background": {
+    "service_worker": "src/background/service-worker.js",
+    "scripts": [
+      "src/shared/browser-api.js",
+      "src/shared/constants.js",
+      "src/shared/time.js",
+      "src/shared/storage.js",
+      "src/shared/cloud-sync.js",
+      "src/background/service-worker.js"
+    ]
+  },
   "content_scripts": [
     {
       "matches": [
         "https://www.youtube.com/*"
       ],
       "js": [
-        "src/shared/env-config.js",
         "src/shared/browser-api.js",
         "src/shared/constants.js",
         "src/shared/time.js",
         "src/shared/dom.js",
         "src/shared/storage.js",
+        "src/shared/storyboard.js",
         "src/content/youtube-adapter.js",
         "src/content/toast.js",
         "src/content/timeline-overlay.js",
@@ -52,5 +63,11 @@
       ],
       "run_at": "document_idle"
     }
-  ]
+  ],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "yt-stamp@personal.local",
+      "strict_min_version": "109.0"
+    }
+  }
 }

@@ -1,12 +1,13 @@
-/* YouTube player toolbar button, live range banner & in-player quick stamp popover */
+/* YouTube player toolbar button, live range banner & simplified in-player popover */
 (function (root) {
   'use strict';
 
   const ns = root.YTStamp = root.YTStamp || {};
   const { ICONS, COLORS, HIGHLIGHT_PALETTE } = ns.constants;
-  const { formatTime, formatStampRange, parseTime, isRangeStamp } = ns.time;
-  const { escapeHtml } = ns.dom;
+  const { formatTime, formatStampRange, getStampDisplayLabel, parseTime, isRangeStamp, getThumbnailUrl } = ns.time;
+  const { escapeHtml, bindDeleteConfirm } = ns.dom;
   const storage = ns.storage;
+  const storyboard = ns.storyboard;
   const yt = ns.youtube;
 
   function renderSwatchesHtml(selectedHex) {
@@ -31,6 +32,7 @@
     let bannerEl = null;
     let popoverEl = null;
     let isOpen = false;
+    let moreOpen = false;
     let mode = 'point';
     let selectedColor = COLORS.YELLOW;
     let editingStampId = null;
@@ -122,32 +124,33 @@
         '      </div>' +
         '    </label>' +
         '  </div>' +
-        '  <div class="ytstamp-field">' +
-        '    <span class="ytstamp-field__label">Highlight color</span>' +
-        `    <div class="ytstamp-swatches" data-role="swatches">${renderSwatchesHtml(COLORS.YELLOW)}</div>` +
-        '  </div>' +
-        '  <label class="ytstamp-field">' +
-        '    <span class="ytstamp-field__label">Label (optional)</span>' +
-        '    <div class="ytstamp-input-wrap">' +
-        '      <input type="text" class="ytstamp-input" data-role="note-input" placeholder="Short title for this moment..." maxlength="240" autocomplete="off" />' +
+        '  <button type="button" class="ytstamp-popover__more-btn" data-action="toggle-more">More options ▾</button>' +
+        '  <div class="ytstamp-popover__more" data-role="more-section" hidden>' +
+        '    <label class="ytstamp-field">' +
+        '      <span class="ytstamp-field__label">Label</span>' +
+        '      <div class="ytstamp-input-wrap">' +
+        '        <input type="text" class="ytstamp-input" data-role="note-input" placeholder="Short title..." maxlength="240" autocomplete="off" />' +
+        '      </div>' +
+        '    </label>' +
+        '    <div class="ytstamp-field">' +
+        '      <span class="ytstamp-field__label">Timeline color</span>' +
+        `      <div class="ytstamp-swatches" data-role="swatches">${renderSwatchesHtml(COLORS.YELLOW)}</div>` +
         '    </div>' +
-        '  </label>' +
-        '  <div class="ytstamp-time-row">' +
         '    <label class="ytstamp-field">' +
         '      <span class="ytstamp-field__label">Tags</span>' +
         '      <div class="ytstamp-input-wrap">' +
         '        <input type="text" class="ytstamp-input" data-role="tags-input" placeholder="quote, code..." autocomplete="off" />' +
         '      </div>' +
         '    </label>' +
+        '    <label class="ytstamp-field">' +
+        '      <span class="ytstamp-field__label">Notes</span>' +
+        '      <div class="ytstamp-input-wrap">' +
+        '        <textarea class="ytstamp-textarea" data-role="details-input" placeholder="Additional notes..." maxlength="2000"></textarea>' +
+        '      </div>' +
+        '    </label>' +
         '  </div>' +
-        '  <label class="ytstamp-field">' +
-        '    <span class="ytstamp-field__label">Notes (optional)</span>' +
-        '    <div class="ytstamp-input-wrap">' +
-        '      <textarea class="ytstamp-textarea" data-role="details-input" placeholder="Additional context or takeaways..." maxlength="2000"></textarea>' +
-        '    </div>' +
-        '  </label>' +
         '  <div class="ytstamp-popover__actions">' +
-        '    <button type="button" class="ytstamp-btn ytstamp-btn--subtle" data-action="live-range">Mark In → Out</button>' +
+        '    <button type="button" class="ytstamp-btn ytstamp-btn--subtle" data-action="live-range">In → Out</button>' +
         '    <button type="submit" class="ytstamp-btn ytstamp-btn--primary" data-role="submit-btn">Highlight</button>' +
         '  </div>' +
         '</form>' +
@@ -164,6 +167,15 @@
       return popoverEl;
     }
 
+    function setMoreOpen(open) {
+      moreOpen = Boolean(open);
+      if (!popoverEl) return;
+      popoverEl.querySelector('[data-role="more-section"]').hidden = !moreOpen;
+      popoverEl.querySelector('[data-action="toggle-more"]').textContent = moreOpen
+        ? 'Less options ▴'
+        : 'More options ▾';
+    }
+
     function setSelectedColor(hex) {
       selectedColor = hex || COLORS.YELLOW;
       if (!popoverEl) return;
@@ -172,14 +184,71 @@
       });
     }
 
+    function closeYouTubeSettingsIfOpen() {
+      const player = yt.getPlayerEl();
+      const settingsBtn = yt.getSettingsButtonEl();
+      if (!settingsBtn) return;
+      const expanded = settingsBtn.getAttribute('aria-expanded') === 'true';
+      const settingsMenu = player?.querySelector('.ytp-settings-menu');
+      const menuVisible = settingsMenu && settingsMenu.style.display !== 'none' && settingsMenu.offsetParent !== null;
+      if (expanded || menuVisible) {
+        settingsBtn.click();
+      }
+    }
+
+    function getNextPlaceholder() {
+      const count = getState().stamps?.length || 0;
+      return `Timestamp #${count + 1}`;
+    }
+
+    function resetFormForNewStamp() {
+      if (!popoverEl) return;
+      editingStampId = null;
+      const now = yt.getCurrentTime();
+      popoverEl.querySelector('[data-role="start-input"]').value = formatTime(now);
+      popoverEl.querySelector('[data-role="end-input"]').value = '';
+      const noteInput = popoverEl.querySelector('[data-role="note-input"]');
+      noteInput.value = '';
+      noteInput.placeholder = getNextPlaceholder();
+      popoverEl.querySelector('[data-role="tags-input"]').value = '';
+      popoverEl.querySelector('[data-role="details-input"]').value = '';
+      setSelectedColor(getState().settings?.defaultColor || COLORS.YELLOW);
+      popoverEl.querySelector('[data-role="submit-btn"]').textContent = 'Highlight';
+      setMode('point');
+    }
+
     function bindPopoverEvents(pop) {
       pop.addEventListener('click', (e) => e.stopPropagation());
+      pop.addEventListener('mousedown', (e) => e.stopPropagation());
       pop.addEventListener('keydown', (e) => {
         e.stopPropagation();
         if (e.key === 'Escape') closePopover();
       });
 
+      // Trap wheel & touch scrolling inside the popover so YouTube fullscreen recommendations never scroll
+      pop.addEventListener(
+        'wheel',
+        (e) => {
+          e.stopPropagation();
+          const list = pop.querySelector('.ytstamp-popover__list-section');
+          const insideList = list && list.contains(e.target);
+          if (!insideList || list.scrollHeight <= list.clientHeight) {
+            e.preventDefault();
+            return;
+          }
+          const atTop = list.scrollTop <= 0 && e.deltaY < 0;
+          const atBottom = list.scrollTop + list.clientHeight >= list.scrollHeight - 1 && e.deltaY > 0;
+          if (atTop || atBottom) {
+            e.preventDefault();
+          }
+        },
+        { passive: false }
+      );
+
+      pop.addEventListener('touchmove', (e) => e.stopPropagation(), { passive: true });
+
       pop.querySelector('[data-action="close"]').addEventListener('click', closePopover);
+      pop.querySelector('[data-action="toggle-more"]').addEventListener('click', () => setMoreOpen(!moreOpen));
       pop.querySelectorAll('[data-mode]').forEach((btn) => {
         btn.addEventListener('click', () => setMode(btn.dataset.mode));
       });
@@ -220,11 +289,14 @@
         const color = selectedColor;
         const editId = editingStampId;
 
-        closePopover();
         await onSaveStamp(
           { id: editId || undefined, time: startSec, endTime: endSec, label, notes, tags, color },
           Boolean(editId)
         );
+
+        // Keep popover open after highlighting so user can immediately see or add more moments
+        resetFormForNewStamp();
+        renderPopoverList();
       });
     }
 
@@ -256,6 +328,8 @@
       const pop = ensurePopover();
       if (!pop) return;
 
+      closeYouTubeSettingsIfOpen();
+
       isOpen = true;
       editingStampId = options.editStamp ? options.editStamp.id : null;
 
@@ -270,34 +344,39 @@
 
       if (options.editStamp) {
         const stamp = options.editStamp;
+        const idx = getState().stamps.findIndex((s) => s.id === stamp.id);
         const isRange = isRangeStamp(stamp);
         startInput.value = formatTime(stamp.time);
         endInput.value = isRange ? formatTime(stamp.endTime) : '';
         noteInput.value = stamp.label || '';
+        noteInput.placeholder = `Timestamp #${idx >= 0 ? idx + 1 : 1}`;
         tagsInput.value = (stamp.tags || []).join(', ');
         detailsInput.value = stamp.notes || '';
         setSelectedColor(stamp.color || COLORS.YELLOW);
-        submitBtn.textContent = 'Save changes';
+        setMoreOpen(true);
+        submitBtn.textContent = 'Save';
         setMode(isRange ? 'range' : 'point');
       } else {
         startInput.value = formatTime(now);
         endInput.value = '';
         noteInput.value = '';
+        noteInput.placeholder = getNextPlaceholder();
         tagsInput.value = '';
         detailsInput.value = '';
         setSelectedColor(getState().settings?.defaultColor || COLORS.YELLOW);
+        setMoreOpen(false);
         submitBtn.textContent = 'Highlight';
         setMode(options.mode || 'point');
       }
 
       const { activeRangeStart } = getState();
-      liveRangeBtn.textContent = activeRangeStart === null ? 'Mark In → Out' : 'Finish range';
+      liveRangeBtn.textContent = activeRangeStart === null ? 'In → Out' : 'Finish range';
       pop.querySelector('[data-role="live-time"]').textContent = formatTime(now);
 
       renderPopoverList();
       pop.classList.add('is-open');
       syncIndicators();
-      setTimeout(() => noteInput.focus(), 30);
+      setTimeout(() => (options.editStamp ? noteInput : submitBtn).focus(), 30);
     }
 
     function closePopover() {
@@ -314,7 +393,7 @@
 
     function renderPopoverList() {
       if (!popoverEl) return;
-      const { stamps } = getState();
+      const { videoId, stamps } = getState();
       const listEl = popoverEl.querySelector('[data-role="list"]');
       popoverEl.querySelector('[data-role="count"]').textContent = String(stamps.length);
       listEl.innerHTML = '';
@@ -327,21 +406,32 @@
         return;
       }
 
-      for (const stamp of stamps) {
+      const duration = yt.getDuration();
+      const fallbackUrl = videoId ? getThumbnailUrl(videoId) : '';
+      stamps.forEach((stamp, index) => {
         const row = document.createElement('div');
         row.className = 'ytstamp-popover-item';
+        const displayLabel = getStampDisplayLabel(stamp, index);
         row.innerHTML =
-          `<span class="ytstamp-popover-item__time">${escapeHtml(formatStampRange(stamp))}</span>` +
-          `<span class="ytstamp-popover-item__label ${stamp.label ? '' : 'ytstamp-popover-item__label--muted'}">${escapeHtml(stamp.label || 'Highlighted moment')}</span>` +
-          `<button type="button" class="ytstamp-icon-btn ytstamp-popover-item__del" aria-label="Delete">${ICONS.trash}</button>`;
+          '<div class="ytstamp-popover-item__thumb ytstamp-thumb--loading" aria-hidden="true"></div>' +
+          '<div class="ytstamp-popover-item__meta">' +
+          `  <span class="ytstamp-popover-item__time">${escapeHtml(formatStampRange(stamp))}</span>` +
+          `  <span class="ytstamp-popover-item__label${stamp.label ? '' : ' ytstamp-popover-item__label--muted'}">${escapeHtml(displayLabel)}</span>` +
+          '</div>' +
+          `<button type="button" class="ytstamp-icon-btn ytstamp-popover-item__del" title="Delete" aria-label="Delete">${ICONS.trash}</button>`;
+
+        storyboard?.applyTimestampThumbnail(row.querySelector('.ytstamp-popover-item__thumb'), {
+          videoId,
+          time: stamp.time,
+          duration,
+          minWidth: 160,
+          fallbackUrl
+        });
 
         row.addEventListener('click', () => onSeek(stamp.time));
-        row.querySelector('.ytstamp-popover-item__del').addEventListener('click', (e) => {
-          e.stopPropagation();
-          onDeleteStamp(stamp.id);
-        });
+        bindDeleteConfirm(row.querySelector('.ytstamp-popover-item__del'), () => onDeleteStamp(stamp.id));
         listEl.appendChild(row);
-      }
+      });
     }
 
     function syncIndicators() {
@@ -357,7 +447,7 @@
         if (recording) {
           const now = yt.getCurrentTime();
           bannerEl.querySelector('.ytstamp-range-banner__text').textContent =
-            `Highlighting ${formatTime(Math.min(activeRangeStart, now))} – ${formatTime(Math.max(activeRangeStart, now))}`;
+            `Range ${formatTime(Math.min(activeRangeStart, now))} – ${formatTime(Math.max(activeRangeStart, now))}`;
         }
       }
     }

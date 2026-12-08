@@ -1,4 +1,4 @@
-/* Popup — "This video" tab view controller (colors, tags, folder, rich notes) */
+/* Popup — "This video" tab view controller (simple by default, More toggle, thumbnails, disabled empty actions) */
 (function (root) {
   'use strict';
 
@@ -7,14 +7,16 @@
   const {
     formatTime,
     formatStampRange,
+    getStampDisplayLabel,
     parseTime,
     isRangeStamp,
     sortStamps,
     formatStampsForCopy,
     getThumbnailUrl
   } = ns.time;
-  const { escapeHtml, copyText, downloadJson } = ns.dom;
+  const { escapeHtml, copyText, downloadJson, bindDeleteConfirm } = ns.dom;
   const storage = ns.storage;
+  const storyboard = ns.storyboard;
 
   function createCurrentVideoView({
     getState,
@@ -27,7 +29,7 @@
     let selectedColor = COLORS.YELLOW;
     let editingId = null;
     let confirmClear = false;
-    let detailsOpen = false;
+    let moreOpen = false;
 
     const els = {
       countBadge: document.getElementById('currentCountBadge'),
@@ -50,12 +52,12 @@
       timeSep: document.getElementById('timeSep'),
       syncStartBtn: document.getElementById('syncStartBtn'),
       syncEndBtn: document.getElementById('syncEndBtn'),
+      composerMore: document.getElementById('composerMore'),
+      toggleMoreBtn: document.getElementById('toggleMoreBtn'),
       noteInput: document.getElementById('noteInput'),
       colorSwatches: document.getElementById('colorSwatches'),
       tagsInput: document.getElementById('tagsInput'),
-      detailsBox: document.getElementById('detailsBox'),
       detailsInput: document.getElementById('detailsInput'),
-      toggleDetailsBtn: document.getElementById('toggleDetailsBtn'),
       cancelEditBtn: document.getElementById('cancelEditBtn'),
       submitBtn: document.getElementById('submitBtn'),
       stampsList: document.getElementById('stampsList'),
@@ -63,8 +65,6 @@
       exportVideoBtn: document.getElementById('exportVideoBtn'),
       clearVideoBtn: document.getElementById('clearVideoBtn')
     };
-
-    /* -------------------- Color Swatches -------------------- */
 
     function initColorSwatches() {
       els.colorSwatches.innerHTML = HIGHLIGHT_PALETTE.map(
@@ -86,10 +86,10 @@
       });
     }
 
-    function setDetailsOpen(open) {
-      detailsOpen = Boolean(open);
-      els.detailsBox.hidden = !detailsOpen;
-      els.toggleDetailsBtn.textContent = detailsOpen ? 'Hide notes' : '+ Add notes';
+    function setMoreOpen(open) {
+      moreOpen = Boolean(open);
+      els.composerMore.hidden = !moreOpen;
+      els.toggleMoreBtn.textContent = moreOpen ? 'Less ▴' : 'More ▾';
     }
 
     function getCurrentRecord() {
@@ -128,7 +128,7 @@
       els.tagsInput.value = '';
       els.detailsInput.value = '';
       els.endInput.value = '';
-      setDetailsOpen(false);
+      setMoreOpen(false);
       setColor(getState().settings?.defaultColor || COLORS.YELLOW);
 
       const { video } = getState();
@@ -136,16 +136,17 @@
       setMode('point');
     }
 
-    function startEdit(stamp) {
+    function startEdit(stamp, index) {
       editingId = stamp.id;
       const isRange = isRangeStamp(stamp);
       els.startInput.value = formatTime(stamp.time);
       els.endInput.value = isRange ? formatTime(stamp.endTime) : '';
       els.noteInput.value = stamp.label || '';
+      els.noteInput.placeholder = `Timestamp #${(index ?? 0) + 1}`;
       els.tagsInput.value = (stamp.tags || []).join(', ');
       els.detailsInput.value = stamp.notes || '';
-      setDetailsOpen(Boolean(stamp.notes));
       setColor(stamp.color || COLORS.YELLOW);
+      setMoreOpen(true);
       els.submitBtn.textContent = 'Save';
       els.cancelEditBtn.hidden = false;
       setMode(isRange ? 'range' : 'point');
@@ -196,6 +197,15 @@
         ? `Set end (${formatTime(video.activeRangeStart)}–)`
         : 'In → Out';
 
+      const empty = stamps.length === 0;
+      els.copyListBtn.disabled = empty;
+      els.exportVideoBtn.disabled = empty;
+      els.clearVideoBtn.disabled = empty;
+
+      if (!editingId) {
+        els.noteInput.placeholder = `Timestamp #${stamps.length + 1}`;
+      }
+
       renderList(stamps, video.videoId);
     }
 
@@ -210,8 +220,12 @@
         return;
       }
 
-      for (const stamp of stamps) {
+      const duration = getState().video?.duration || 0;
+      const fallbackUrl = getThumbnailUrl(videoId);
+      stamps.forEach((stamp, index) => {
         const isRange = isRangeStamp(stamp);
+        const displayLabel = getStampDisplayLabel(stamp, index);
+        const labelHtml = `<div class="stamp-row__note${stamp.label ? '' : ' stamp-row__note--empty'}">${escapeHtml(displayLabel)}</div>`;
         const detailsHtml = stamp.notes
           ? `<div class="stamp-row__details">${escapeHtml(stamp.notes)}</div>`
           : '';
@@ -222,12 +236,13 @@
         const row = document.createElement('div');
         row.className = 'stamp-row';
         row.innerHTML =
+          '<div class="stamp-row__thumb ytstamp-thumb--loading" aria-hidden="true"></div>' +
           '<div class="stamp-row__content">' +
           '  <div class="stamp-row__top">' +
           `    <span class="stamp-chip">${escapeHtml(formatStampRange(stamp))}</span>` +
           (isRange ? '<span class="stamp-tag">Range</span>' : '') +
           '  </div>' +
-          `  <div class="stamp-row__note${stamp.label ? '' : ' stamp-row__note--empty'}">${escapeHtml(stamp.label || 'Highlighted moment')}</div>` +
+          labelHtml +
           detailsHtml +
           tagsHtml +
           '</div>' +
@@ -236,35 +251,39 @@
           `  <button type="button" class="row-icon-btn" data-action="delete" title="Delete">${ICONS.trash}</button>` +
           '</div>';
 
+        storyboard?.applyTimestampThumbnail(row.querySelector('.stamp-row__thumb'), {
+          videoId,
+          time: stamp.time,
+          duration,
+          minWidth: 160,
+          fallbackUrl
+        });
+
         row.addEventListener('click', () => sendToActiveTab({ type: MESSAGES.SEEK, time: stamp.time }));
         row.querySelector('[data-action="edit"]').addEventListener('click', (e) => {
           e.stopPropagation();
-          startEdit(stamp);
+          startEdit(stamp, index);
         });
-        row.querySelector('[data-action="delete"]').addEventListener('click', async (e) => {
-          e.stopPropagation();
+        bindDeleteConfirm(row.querySelector('[data-action="delete"]'), async () => {
           await storage.deleteStamp(videoId, stamp.id);
           await onRefreshStorage();
           onNotify(`Removed ${formatStampRange(stamp)}`);
         });
 
         els.stampsList.appendChild(row);
-      }
+      });
     }
-
-    /* -------------------- Event Bindings -------------------- */
 
     async function commitFolder() {
       const { video } = getState();
       if (!video?.videoId) return;
       const folderVal = storage.normalizeFolder(els.folderInput.value);
       const record = getCurrentRecord();
-      if (!record) return;
-      if (folderVal === (record.folder || '')) return;
+      if (!record || folderVal === (record.folder || '')) return;
 
       await storage.updateVideoFolder(video, folderVal);
       await onRefreshStorage();
-      onNotify(folderVal ? `Moved to folder "${folderVal}"` : 'Removed from folder');
+      onNotify(folderVal ? `Moved to "${folderVal}"` : 'Removed from folder');
     }
 
     els.folderInput.addEventListener('change', commitFolder);
@@ -277,7 +296,7 @@
 
     els.goToLibraryBtn.addEventListener('click', onGoToLibrary);
     els.modeBtns.forEach((btn) => btn.addEventListener('click', () => setMode(btn.dataset.mode)));
-    els.toggleDetailsBtn.addEventListener('click', () => setDetailsOpen(!detailsOpen));
+    els.toggleMoreBtn.addEventListener('click', () => setMoreOpen(!moreOpen));
     els.cancelEditBtn.addEventListener('click', resetComposer);
 
     els.syncStartBtn.addEventListener('click', () => {
@@ -331,6 +350,12 @@
       }
 
       const wasEdit = Boolean(editingId);
+      let thumb = undefined;
+      if (!wasEdit && Math.abs(startSec - (video.currentTime || 0)) <= 2.5) {
+        const frameRes = await sendToActiveTab({ type: MESSAGES.CAPTURE_FRAME });
+        if (frameRes?.thumb) thumb = frameRes.thumb;
+      }
+
       const folder = storage.normalizeFolder(els.folderInput.value);
       const result = await storage.upsertStamp(
         { ...video, folder },
@@ -341,7 +366,8 @@
           label: els.noteInput.value,
           notes: els.detailsInput.value,
           tags: storage.normalizeTags(els.tagsInput.value),
-          color: selectedColor
+          color: selectedColor,
+          ...(thumb ? { thumb } : {})
         }
       );
 
@@ -358,10 +384,7 @@
 
     els.copyListBtn.addEventListener('click', async () => {
       const stamps = getCurrentStamps();
-      if (stamps.length === 0) {
-        onNotify('No timestamps to copy');
-        return;
-      }
+      if (stamps.length === 0) return;
       const ok = await copyText(formatStampsForCopy(stamps, getState().video?.title));
       onNotify(ok ? `Copied ${stamps.length} timestamp${stamps.length === 1 ? '' : 's'}` : 'Clipboard copy failed');
     });
@@ -369,10 +392,7 @@
     els.exportVideoBtn.addEventListener('click', () => {
       const { video, videosMap } = getState();
       const stamps = getCurrentStamps();
-      if (!video || stamps.length === 0) {
-        onNotify('No timestamps to export');
-        return;
-      }
+      if (!video || stamps.length === 0) return;
       downloadJson(
         { exportedAt: new Date().toISOString(), videos: { [video.videoId]: videosMap[video.videoId] } },
         `yt-stamp-${video.videoId}.json`

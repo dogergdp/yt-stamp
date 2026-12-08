@@ -99,6 +99,7 @@ function mapStampRow(row) {
     notes: row.notes || '',
     tags: parseTagsJson(row.tags_json),
     color: row.color || '#FFD600',
+    thumb: row.thumb || '',
     createdAt: Number(row.created_at) || 0,
     updatedAt: Number(row.updated_at) || 0,
     deletedAt: row.deleted_at ? Number(row.deleted_at) : null
@@ -141,11 +142,12 @@ function prepareUpsertStampStmt(db, videoId, stamp) {
       ? Number(stamp.endTime)
       : null;
   const tagsJson = JSON.stringify(normalizeTags(stamp.tags));
+  const rawThumb = typeof stamp.thumb === 'string' && stamp.thumb.startsWith('data:image/') ? stamp.thumb.slice(0, 32000) : '';
 
   return db
     .prepare(
-      `INSERT INTO stamps (id, video_id, time, end_time, label, notes, tags_json, color, created_at, updated_at, deleted_at)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+      `INSERT INTO stamps (id, video_id, time, end_time, label, notes, tags_json, color, thumb, created_at, updated_at, deleted_at)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
        ON CONFLICT(id) DO UPDATE SET
          time       = CASE WHEN excluded.updated_at >= stamps.updated_at THEN excluded.time ELSE stamps.time END,
          end_time   = CASE WHEN excluded.updated_at >= stamps.updated_at THEN excluded.end_time ELSE stamps.end_time END,
@@ -153,6 +155,7 @@ function prepareUpsertStampStmt(db, videoId, stamp) {
          notes      = CASE WHEN excluded.updated_at >= stamps.updated_at THEN excluded.notes ELSE stamps.notes END,
          tags_json  = CASE WHEN excluded.updated_at >= stamps.updated_at THEN excluded.tags_json ELSE stamps.tags_json END,
          color      = CASE WHEN excluded.updated_at >= stamps.updated_at THEN excluded.color ELSE stamps.color END,
+         thumb      = CASE WHEN excluded.thumb != '' AND excluded.updated_at >= stamps.updated_at THEN excluded.thumb ELSE stamps.thumb END,
          deleted_at = CASE WHEN excluded.updated_at >= stamps.updated_at THEN excluded.deleted_at ELSE stamps.deleted_at END,
          updated_at = MAX(stamps.updated_at, excluded.updated_at)`
     )
@@ -165,6 +168,7 @@ function prepareUpsertStampStmt(db, videoId, stamp) {
       String(stamp.notes || '').slice(0, 2000),
       tagsJson,
       String(stamp.color || '#FFD600'),
+      rawThumb,
       createdAt,
       updatedAt,
       deletedAt
@@ -191,7 +195,7 @@ async function handleGetVideo(videoId, env) {
   const [videoRes, stampsRes] = await env.DB.batch([
     env.DB.prepare('SELECT video_id, title, channel, duration, folder, updated_at FROM videos WHERE video_id = ?1').bind(videoId),
     env.DB.prepare(
-      `SELECT id, video_id, time, end_time, label, notes, tags_json, color, created_at, updated_at, deleted_at
+      `SELECT id, video_id, time, end_time, label, notes, tags_json, color, thumb, created_at, updated_at, deleted_at
        FROM stamps WHERE video_id = ?1 AND deleted_at IS NULL ORDER BY time ASC, created_at ASC`
     ).bind(videoId)
   ]);
@@ -233,7 +237,7 @@ async function handleListVideos(request, env) {
   const [videosRes, stampsRes] = await env.DB.batch([
     env.DB.prepare('SELECT video_id, title, channel, duration, folder, updated_at FROM videos ORDER BY updated_at DESC'),
     env.DB.prepare(
-      `SELECT id, video_id, time, end_time, label, notes, tags_json, color, created_at, updated_at, deleted_at
+      `SELECT id, video_id, time, end_time, label, notes, tags_json, color, thumb, created_at, updated_at, deleted_at
        FROM stamps WHERE deleted_at IS NULL ORDER BY time ASC, created_at ASC`
     )
   ]);
@@ -286,11 +290,11 @@ async function handleSyncPull(request, env) {
 
   const stampsQuery = since > 0
     ? env.DB.prepare(
-        `SELECT id, video_id, time, end_time, label, notes, tags_json, color, created_at, updated_at, deleted_at
+        `SELECT id, video_id, time, end_time, label, notes, tags_json, color, thumb, created_at, updated_at, deleted_at
          FROM stamps WHERE updated_at >= ?1`
       ).bind(since)
     : env.DB.prepare(
-        `SELECT id, video_id, time, end_time, label, notes, tags_json, color, created_at, updated_at, deleted_at
+        `SELECT id, video_id, time, end_time, label, notes, tags_json, color, thumb, created_at, updated_at, deleted_at
          FROM stamps WHERE deleted_at IS NULL`
       );
 

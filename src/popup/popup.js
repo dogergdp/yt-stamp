@@ -30,6 +30,7 @@
     viewCurrent: document.getElementById('viewCurrent'),
     viewLibrary: document.getElementById('viewLibrary'),
     viewSync: document.getElementById('viewSync'),
+    openManagerBtn: document.getElementById('openManagerBtn'),
     togglePanelBtn: document.getElementById('togglePanelBtn'),
     themeBtn: document.getElementById('themeBtn'),
     snackbar: document.getElementById('snackbar')
@@ -168,6 +169,10 @@
   /* -------------------- Global Controls & Sync -------------------- */
 
   els.tabs.forEach((btn) => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
+
+  els.openManagerBtn.addEventListener('click', () => {
+    api.sendRuntimeMessage({ type: MESSAGES.OPEN_MANAGER });
+  });
 
   els.togglePanelBtn.addEventListener('click', async () => {
     const showSidePanel = !state.settings.showSidePanel;

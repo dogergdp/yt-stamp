@@ -68,6 +68,11 @@
 
     const createdAt = Number(raw?.createdAt) || now;
     const updatedAt = Number(raw?.updatedAt) || now;
+    const rawThumb = typeof raw?.thumb === 'string' ? raw.thumb : '';
+    const thumb =
+      rawThumb.startsWith('data:image/') && rawThumb.length <= THRESHOLDS.MAX_THUMB_LENGTH
+        ? rawThumb
+        : '';
 
     return {
       id: raw?.id || generateId(),
@@ -81,6 +86,7 @@
         : '',
       tags: normalizeTags(raw?.tags),
       color: typeof raw?.color === 'string' && raw.color ? raw.color : COLORS.YELLOW,
+      thumb,
       createdAt,
       updatedAt
     };

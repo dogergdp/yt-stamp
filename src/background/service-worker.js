@@ -1,7 +1,6 @@
 /* YT Stamp — Cross-Browser Background Script (Chromium Service Worker + Firefox Event Page) */
 if (typeof importScripts === 'function') {
   importScripts(
-    '../shared/env-config.js',
     '../shared/browser-api.js',
     '../shared/constants.js',
     '../shared/time.js',
@@ -62,7 +61,7 @@ if (typeof importScripts === 'function') {
     if (cfg.enabled && cfg.endpoint && cfg.token) {
       await cloudSync.syncNow();
     } else {
-      await cloudSync.bootstrapFromEnvDefaults();
+      await cloudSync.bootstrapFromEnvFile();
     }
   }
 
@@ -70,6 +69,22 @@ if (typeof importScripts === 'function') {
 
   api.onRuntimeMessage((msg, _sender, sendResponse) => {
     if (!msg?.type || !cloudSync) return false;
+
+    if (msg.type === MESSAGES.OPEN_MANAGER) {
+      const url = api.getExtensionUrl('src/manager/manager.html');
+      api.queryTabs({ url }).then((existing) => {
+        if (existing.length > 0 && raw?.tabs?.update) {
+          raw.tabs.update(existing[0].id, { active: true });
+          if (existing[0].windowId && raw?.windows?.update) {
+            raw.windows.update(existing[0].windowId, { focused: true });
+          }
+        } else {
+          api.openTab(url);
+        }
+        sendResponse({ ok: true });
+      });
+      return true;
+    }
 
     if (msg.type === MESSAGES.SYNC_MUTATION && msg.mutation) {
       cloudSync

@@ -563,13 +563,20 @@ html, body {
   cursor: pointer;
 }
 
-.text-btn:hover {
+.text-btn:hover:not(:disabled) {
   background: var(--surface);
   color: var(--text);
 }
 
-.text-btn--danger:hover {
+.text-btn--danger:hover:not(:disabled) {
   color: var(--danger);
+}
+
+.text-btn:disabled,
+.pill-btn:disabled {
+  opacity: 0.38;
+  cursor: default;
+  pointer-events: none;
 }
 
 /* ---------- Stamps List ---------- */
@@ -708,6 +715,23 @@ html, body {
 .row-icon-btn:hover {
   background: var(--surface-hover);
   color: var(--text);
+}
+
+.is-confirm-delete {
+  width: auto !important;
+  height: 24px !important;
+  padding: 0 8px !important;
+  border-radius: 999px !important;
+  background: var(--danger) !important;
+  color: #ffffff !important;
+  font-family: var(--font) !important;
+  font-size: 11px !important;
+  font-weight: 500 !important;
+  white-space: nowrap;
+}
+
+.stamp-row:has(.is-confirm-delete) .stamp-row__actions {
+  opacity: 1;
 }
 
 /* ---------- Library Tab ---------- */
@@ -1114,6 +1138,36 @@ html, body {
 
 .swatch.is-selected {
   box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--text);
+}
+
+.composer__more {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.composer__more[hidden] {
+  display: none;
+}
+
+.stamp-row__thumb {
+  width: 80px;
+  height: 45px;
+  border-radius: 5px;
+  background-color: var(--surface);
+  background-repeat: no-repeat;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.ytstamp-thumb--loading {
+  background-color: rgba(144, 144, 144, 0.24) !important;
+  animation: popup-thumb-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes popup-thumb-pulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
 }
 
 .stamp-row__details {

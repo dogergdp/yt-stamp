@@ -17,6 +17,7 @@
     stamps: [],
     settings: { ...DEFAULT_SETTINGS },
     activeRangeStart: null,
+    activeRangeThumb: '',
     lastUrl: location.href,
     boundVideoEl: null,
     activeStampId: null
@@ -46,6 +47,7 @@
     onToggleLiveRange: toggleLiveRange,
     onCopyAll: handleCopyAll,
     onExportVideo: handleExportVideo,
+    onOpenManager: () => api.sendRuntimeMessage({ type: MESSAGES.OPEN_MANAGER }),
     onToggleCollapsed: async (panelCollapsed) => {
       state.settings = await storage.saveSettings({ panelCollapsed });
     }
@@ -83,8 +85,14 @@
   async function handleSaveStamp(stampInput, wasEdit = false) {
     if (!state.videoId) return null;
 
+    let thumb = stampInput.thumb;
+    if (!thumb && !wasEdit && Math.abs((Number(stampInput.time) || 0) - yt.getCurrentTime()) <= 2.5) {
+      thumb = yt.captureFrameThumbnail();
+    }
+
     const result = await storage.upsertStamp(yt.getVideoMeta(state.videoId), {
       ...stampInput,
+      thumb,
       color: stampInput.color || state.settings.defaultColor || COLORS.YELLOW
     });
 
@@ -155,10 +163,11 @@
 
   function startRangeHighlight() {
     state.activeRangeStart = Math.round(yt.getCurrentTime() * 100) / 100;
+    state.activeRangeThumb = yt.captureFrameThumbnail();
     playerControls.syncIndicators();
     timeline.renderLivePreview(state.activeRangeStart);
     panel.renderToolbarState();
-    toast.show(`Range start set at ${formatTime(state.activeRangeStart)} — play or scrub, then click Set end`);
+    toast.show(`Range start set at ${formatTime(state.activeRangeStart)} — click Set end when ready`);
   }
 
   async function finishRangeHighlight() {
@@ -167,7 +176,9 @@
     const now = yt.getCurrentTime();
     const start = Math.min(state.activeRangeStart, now);
     const end = Math.max(state.activeRangeStart, now);
+    const thumb = state.activeRangeStart <= now ? state.activeRangeThumb : yt.captureFrameThumbnail();
     state.activeRangeStart = null;
+    state.activeRangeThumb = '';
 
     playerControls.syncIndicators();
     panel.renderToolbarState();
@@ -176,6 +187,7 @@
       time: start,
       endTime: end > start + 0.5 ? end : null,
       label: '',
+      thumb,
       color: state.settings.defaultColor || COLORS.YELLOW
     });
 
@@ -239,6 +251,7 @@
     const result = await storage.upsertStamp(yt.getVideoMeta(state.videoId), {
       time: yt.getCurrentTime(),
       label: '',
+      thumb: yt.captureFrameThumbnail(),
       color: state.settings.defaultColor || COLORS.YELLOW
     });
     if (result?.record) {
@@ -288,11 +301,16 @@
     }
   });
 
-  document.addEventListener('click', (e) => {
-    if (playerControls.isOpen && !playerControls.containsTarget(e.target)) {
-      playerControls.closePopover();
-    }
-  });
+  // Capture-phase outside click closes our popover even when YouTube's Settings button stops propagation
+  document.addEventListener(
+    'mousedown',
+    (e) => {
+      if (playerControls.isOpen && !playerControls.containsTarget(e.target)) {
+        playerControls.closePopover();
+      }
+    },
+    true
+  );
 
   /* -------------------- Video Binding, Navigation & Sync -------------------- */
 
@@ -314,6 +332,7 @@
 
   function renderTimeline() {
     timeline.render(state.stamps, state.activeRangeStart);
+    panel.render();
   }
 
   async function handleNavigation() {
@@ -353,6 +372,10 @@
           paused: yt.isPaused(),
           activeRangeStart: state.activeRangeStart
         });
+        return true;
+
+      case MESSAGES.CAPTURE_FRAME:
+        sendResponse({ thumb: yt.captureFrameThumbnail() });
         return true;
 
       case MESSAGES.SEEK:

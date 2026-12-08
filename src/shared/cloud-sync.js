@@ -300,19 +300,70 @@
     return syncNow({ full: true });
   }
 
+  function parseEnvText(text) {
+    const result = {};
+    if (typeof text !== 'string') return result;
+    for (const rawLine of text.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (!line || line.startsWith('#')) continue;
+      const eq = line.indexOf('=');
+      if (eq <= 0) continue;
+      const key = line.slice(0, eq).trim();
+      let val = line.slice(eq + 1).trim();
+      if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+        val = val.slice(1, -1);
+      }
+      result[key] = val;
+    }
+    return result;
+  }
+
+  function isPlaceholderValue(value) {
+    if (!value) return true;
+    const lower = value.toLowerCase();
+    return (
+      lower.includes('your-subdomain') ||
+      lower.includes('replace-with-your') ||
+      lower.includes('yourname.workers.dev')
+    );
+  }
+
   /**
-   * Auto-connect using build-time .env defaults on fresh install (unless user disconnected).
+   * Read local config.env (or .env) directly from the extension folder at runtime — zero build step.
    */
-  async function bootstrapFromEnvDefaults() {
-    const defaults = ns.envDefaults;
-    if (!defaults?.endpoint || !defaults?.token) return { skipped: true };
+  async function loadRuntimeEnv() {
+    for (const filename of ['config.env', '.env']) {
+      try {
+        const url = api.getExtensionUrl(filename);
+        if (!url) continue;
+        const res = await fetch(url);
+        if (!res.ok) continue;
+        const parsed = parseEnvText(await res.text());
+        const endpoint = normalizeEndpoint(parsed.YTSTAMP_CLOUD_URL || '');
+        const token = String(parsed.YTSTAMP_API_TOKEN || '').trim();
+        if (endpoint && token && !isPlaceholderValue(endpoint) && !isPlaceholderValue(token)) {
+          return { endpoint, token, source: filename };
+        }
+      } catch (_) {
+        // File doesn't exist — normal when using local-only mode or manual UI setup
+      }
+    }
+    return { endpoint: '', token: '', source: '' };
+  }
+
+  /**
+   * Auto-connect using local config.env on fresh install (unless user manually disconnected).
+   */
+  async function bootstrapFromEnvFile() {
+    const env = await loadRuntimeEnv();
+    if (!env.endpoint || !env.token) return { skipped: true };
 
     const config = await getSyncConfig();
     if (config.manuallyDisconnected) return { skipped: true };
 
     if (!config.enabled || !config.endpoint || !config.token) {
       try {
-        return await connectAndSync(defaults.endpoint, defaults.token);
+        return await connectAndSync(env.endpoint, env.token);
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : 'Auto-connect failed' };
       }
@@ -323,6 +374,8 @@
 
   ns.cloudSync = {
     normalizeEndpoint,
+    parseEnvText,
+    loadRuntimeEnv,
     getSyncConfig,
     saveSyncConfig,
     clearSyncConfig,
@@ -332,7 +385,7 @@
     fetchVideoFromCloud,
     syncNow,
     connectAndSync,
-    bootstrapFromEnvDefaults
+    bootstrapFromEnvFile
   };
 
   if (typeof module !== 'undefined' && module.exports) {
