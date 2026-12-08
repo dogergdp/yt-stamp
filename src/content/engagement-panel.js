@@ -64,7 +64,7 @@
       panelEl.innerHTML =
         '<div class="ytstamp-panel__header">' +
         '  <div class="ytstamp-panel__title-group" data-action="toggle-collapse">' +
-        `    <span class="ytstamp-panel__emblem">${ICONS.stampFilled}</span>` +
+        `    <span class="ytstamp-panel__emblem">${ICONS.stamp}</span>` +
         '    <h2 class="ytstamp-panel__title">Timestamps</h2>' +
         '    <span class="ytstamp-panel__count" data-role="panel-count">0</span>' +
         '  </div>' +
@@ -230,7 +230,6 @@
       for (const stamp of stamps) {
         const isRange = isRangeStamp(stamp);
         const active = isStampActiveAt(stamp, currentTime);
-        const color = stamp.color || COLORS.YELLOW;
         const tagsHtml = stamp.tags?.length
           ? `<div class="ytstamp-row__tags">${stamp.tags.map((t) => `<span class="ytstamp-tag-pill">#${escapeHtml(t)}</span>`).join('')}</div>`
           : '';
@@ -242,7 +241,6 @@
         row.className = `ytstamp-row${active ? ' ytstamp-row--active' : ''}`;
         row.dataset.stampId = stamp.id;
         row.innerHTML =
-          `<span class="ytstamp-row__accent" style="background:${escapeHtml(color)}"></span>` +
           '<div class="ytstamp-row__main">' +
           '  <div class="ytstamp-row__top">' +
           `    <span class="ytstamp-row__chip">${escapeHtml(formatStampRange(stamp))}</span>` +

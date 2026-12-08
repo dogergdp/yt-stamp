@@ -29,7 +29,6 @@
         tooltipEl.className = 'ytstamp-timeline-tooltip';
         tooltipEl.innerHTML =
           '<div class="ytstamp-timeline-tooltip__row">' +
-          '  <span class="ytstamp-timeline-tooltip__dot"></span>' +
           '  <span class="ytstamp-timeline-tooltip__time"></span>' +
           '  <span class="ytstamp-timeline-tooltip__label"></span>' +
           '</div>';
@@ -41,16 +40,10 @@
 
     function showTooltip(stamp, anchorPercent) {
       if (!tooltipEl) return;
-      const color = stamp.color || COLORS.YELLOW;
-      const dotEl = tooltipEl.querySelector('.ytstamp-timeline-tooltip__dot');
       const timeEl = tooltipEl.querySelector('.ytstamp-timeline-tooltip__time');
       const labelEl = tooltipEl.querySelector('.ytstamp-timeline-tooltip__label');
 
-      dotEl.style.backgroundColor = color;
-      dotEl.style.boxShadow = `0 0 6px ${color}`;
-      timeEl.style.color = color;
       timeEl.textContent = formatStampRange(stamp);
-
       const tagText = stamp.tags?.length ? ` · ${stamp.tags.map((t) => `#${t}`).join(' ')}` : '';
       labelEl.textContent = ((stamp.label || '').trim() || 'Highlighted moment') + tagText;
 

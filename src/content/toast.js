@@ -15,7 +15,6 @@
       toastEl.setAttribute('role', 'status');
       toastEl.setAttribute('aria-live', 'polite');
       toastEl.innerHTML =
-        '<span class="ytstamp-toast__dot"></span>' +
         '<span class="ytstamp-toast__msg"></span>' +
         '<button type="button" class="ytstamp-toast__action" hidden></button>';
       document.body.appendChild(toastEl);

@@ -47,7 +47,7 @@
         buttonEl.className = 'ytp-button ytstamp-player-btn';
         buttonEl.setAttribute('aria-label', 'YT Stamp — Mark timeline moment (Alt+M)');
         buttonEl.setAttribute('title', 'Mark timeline moment (Alt+M)');
-        buttonEl.innerHTML = `${ICONS.stamp}<span class="ytstamp-player-btn__dot"></span>`;
+        buttonEl.innerHTML = ICONS.stamp;
         buttonEl.addEventListener('click', (e) => {
           e.stopPropagation();
           togglePopover();
@@ -66,7 +66,6 @@
         bannerEl = document.createElement('div');
         bannerEl.className = 'ytstamp-range-banner';
         bannerEl.innerHTML =
-          '<span class="ytstamp-range-banner__dot"></span>' +
           '<span class="ytstamp-range-banner__text"></span>' +
           '<button type="button" class="ytstamp-range-banner__btn ytstamp-range-banner__btn--primary" data-action="finish">Set end</button>' +
           '<button type="button" class="ytstamp-range-banner__btn ytstamp-range-banner__btn--ghost" data-action="cancel">Cancel</button>';
@@ -96,7 +95,7 @@
       popoverEl.innerHTML =
         '<div class="ytstamp-popover__header">' +
         '  <div class="ytstamp-popover__brand">' +
-        '    <span class="ytstamp-popover__badge" data-role="brand-badge"></span>' +
+        `    <span class="ytstamp-popover__icon">${ICONS.stamp}</span>` +
         '    <span class="ytstamp-popover__title">YT Stamp</span>' +
         '    <span class="ytstamp-popover__time-pill" data-role="live-time">0:00</span>' +
         '  </div>' +
@@ -149,7 +148,7 @@
         '  </label>' +
         '  <div class="ytstamp-popover__actions">' +
         '    <button type="button" class="ytstamp-btn ytstamp-btn--subtle" data-action="live-range">Mark In → Out</button>' +
-        '    <button type="submit" class="ytstamp-btn ytstamp-btn--yellow" data-role="submit-btn">Highlight</button>' +
+        '    <button type="submit" class="ytstamp-btn ytstamp-btn--primary" data-role="submit-btn">Highlight</button>' +
         '  </div>' +
         '</form>' +
         '<div class="ytstamp-popover__list-section">' +
@@ -171,8 +170,6 @@
       popoverEl.querySelectorAll('[data-color]').forEach((btn) => {
         btn.classList.toggle('is-selected', btn.dataset.color === selectedColor);
       });
-      const badge = popoverEl.querySelector('[data-role="brand-badge"]');
-      if (badge) badge.style.backgroundColor = selectedColor;
     }
 
     function bindPopoverEvents(pop) {
@@ -333,9 +330,7 @@
       for (const stamp of stamps) {
         const row = document.createElement('div');
         row.className = 'ytstamp-popover-item';
-        const color = stamp.color || COLORS.YELLOW;
         row.innerHTML =
-          `<span class="ytstamp-popover-item__bar" style="background:${escapeHtml(color)}"></span>` +
           `<span class="ytstamp-popover-item__time">${escapeHtml(formatStampRange(stamp))}</span>` +
           `<span class="ytstamp-popover-item__label ${stamp.label ? '' : 'ytstamp-popover-item__label--muted'}">${escapeHtml(stamp.label || 'Highlighted moment')}</span>` +
           `<button type="button" class="ytstamp-icon-btn ytstamp-popover-item__del" aria-label="Delete">${ICONS.trash}</button>`;

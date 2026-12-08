@@ -212,7 +212,6 @@
 
       for (const stamp of stamps) {
         const isRange = isRangeStamp(stamp);
-        const color = stamp.color || COLORS.YELLOW;
         const detailsHtml = stamp.notes
           ? `<div class="stamp-row__details">${escapeHtml(stamp.notes)}</div>`
           : '';
@@ -223,7 +222,6 @@
         const row = document.createElement('div');
         row.className = 'stamp-row';
         row.innerHTML =
-          `<span class="stamp-row__bar" style="background:${escapeHtml(color)}"></span>` +
           '<div class="stamp-row__content">' +
           '  <div class="stamp-row__top">' +
           `    <span class="stamp-chip">${escapeHtml(formatStampRange(stamp))}</span>` +

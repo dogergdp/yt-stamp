@@ -163,11 +163,9 @@
         const chip = document.createElement('button');
         chip.type = 'button';
         chip.className = 'lib-chip';
-        const color = stamp.color || COLORS.YELLOW;
         const tooltipParts = [formatStampRange(stamp), stamp.label, stamp.notes].filter(Boolean);
         chip.title = tooltipParts.join(' — ');
         chip.innerHTML =
-          `<span class="lib-chip__dot" style="background:${escapeHtml(color)}"></span>` +
           `<span class="lib-chip__time">${escapeHtml(formatStampRange(stamp))}</span>` +
           (stamp.label ? `<span class="lib-chip__note">${escapeHtml(stamp.label)}</span>` : '');
         chip.addEventListener('click', () => openAt(stamp.time));

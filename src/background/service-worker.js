@@ -41,9 +41,9 @@ if (typeof importScripts === 'function') {
 
       await raw.action.setBadgeText({ tabId, text: badgeText });
       if (count > 0) {
-        await raw.action.setBadgeBackgroundColor({ tabId, color: COLORS.YELLOW });
+        await raw.action.setBadgeBackgroundColor({ tabId, color: '#212121' });
         if (typeof raw.action.setBadgeTextColor === 'function') {
-          await raw.action.setBadgeTextColor({ tabId, color: COLORS.BADGE_TEXT });
+          await raw.action.setBadgeTextColor({ tabId, color: '#FFFFFF' });
         }
       }
     } catch (_) {
