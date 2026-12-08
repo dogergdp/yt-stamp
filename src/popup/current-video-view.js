@@ -8,13 +8,13 @@
     formatTime,
     formatStampRange,
     getStampDisplayLabel,
-    parseTime,
+    coerceTimeSeconds,
     isRangeStamp,
     sortStamps,
     formatStampsForCopy,
     getThumbnailUrl
   } = ns.time;
-  const { escapeHtml, copyText, downloadJson, bindDeleteConfirm } = ns.dom;
+  const { escapeHtml, copyText, downloadJson, bindDeleteConfirm, bindTimeInput } = ns.dom;
   const storage = ns.storage;
   const storyboard = ns.storyboard;
 
@@ -114,7 +114,7 @@
 
       const { video } = getState();
       if (isRange && !els.endInput.value.trim() && video) {
-        const startSec = parseTime(els.startInput.value) ?? video.currentTime ?? 0;
+        const startSec = coerceTimeSeconds(els.startInput.value, video.duration || 0)?.seconds ?? video.currentTime ?? 0;
         const maxDur = video.duration > 0 ? video.duration : startSec + 15;
         els.endInput.value = formatTime(Math.min(startSec + 15, maxDur));
       }
@@ -331,22 +331,41 @@
       }
     });
 
+    bindTimeInput(els.startInput, { getMaxSeconds: () => getState().video?.duration || 0, allowEmpty: false });
+    bindTimeInput(els.endInput, { getMaxSeconds: () => getState().video?.duration || 0, allowEmpty: true });
+    els.tagsInput.addEventListener('blur', () => {
+      els.tagsInput.value = storage.normalizeTags(els.tagsInput.value).join(', ');
+    });
+
     els.stampForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const { video } = getState();
       if (!video?.videoId) return;
 
-      const startSec = parseTime(els.startInput.value);
-      if (startSec === null) {
+      const maxDur = video.duration || 0;
+      const startParsed = coerceTimeSeconds(els.startInput.value, maxDur);
+      if (!startParsed) {
+        els.startInput.value = formatTime(video.currentTime || 0);
         els.startInput.focus();
         onNotify('Enter a valid time (e.g. 1:24)');
         return;
       }
+      els.startInput.value = startParsed.formatted;
 
+      let startSec = startParsed.seconds;
       let endSec = null;
       if (mode === 'range') {
-        const parsedEnd = parseTime(els.endInput.value);
-        if (parsedEnd !== null && parsedEnd > startSec + 0.5) endSec = parsedEnd;
+        const endParsed = coerceTimeSeconds(els.endInput.value, maxDur);
+        if (endParsed) {
+          els.endInput.value = endParsed.formatted;
+          if (Math.abs(endParsed.seconds - startSec) > 0.5) {
+            if (endParsed.seconds < startSec) {
+              [startSec, endSec] = [endParsed.seconds, startSec];
+            } else {
+              endSec = endParsed.seconds;
+            }
+          }
+        }
       }
 
       const wasEdit = Boolean(editingId);

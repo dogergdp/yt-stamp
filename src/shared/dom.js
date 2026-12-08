@@ -75,12 +75,100 @@
     });
   }
 
+  /**
+   * Enforce numeric/colon-only timestamp input with automatic formatting,
+   * overflow correction (e.g. 1:75 -> 2:15, 90 -> 1:30), duration clamping,
+   * paste cleanup, and ArrowUp/ArrowDown +/-1s stepping.
+   */
+  function bindTimeInput(input, options = {}) {
+    if (!input || input.dataset.ytstampTimeBound === '1') return;
+    input.dataset.ytstampTimeBound = '1';
+    input.setAttribute('inputmode', 'numeric');
+    input.setAttribute('maxlength', '8');
+
+    const { getMaxSeconds, allowEmpty = false } = options;
+    const timeUtil = ns.time;
+    if (!timeUtil) return;
+
+    const ALLOWED_NAV_KEYS = new Set([
+      'Backspace', 'Delete', 'Tab', 'Enter', 'Escape',
+      'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'
+    ]);
+
+    function maxSec() {
+      return typeof getMaxSeconds === 'function' ? Number(getMaxSeconds()) || 0 : 0;
+    }
+
+    function commitFormat() {
+      const raw = input.value.trim();
+      if (!raw) {
+        input.value = allowEmpty ? '' : '0:00';
+        return;
+      }
+      const res = timeUtil.coerceTimeSeconds(raw, maxSec());
+      input.value = res ? res.formatted : (allowEmpty ? '' : '0:00');
+    }
+
+    input.addEventListener('keydown', (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        const current = timeUtil.coerceTimeSeconds(input.value, maxSec())?.seconds ?? 0;
+        const delta = (e.key === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? 10 : 1);
+        const next = timeUtil.coerceTimeSeconds(Math.max(0, current + delta), maxSec());
+        if (next) input.value = next.formatted;
+        return;
+      }
+
+      if (ALLOWED_NAV_KEYS.has(e.key)) return;
+      if (/^\d$/.test(e.key)) return;
+
+      if (e.key === ':') {
+        const existingColons = (input.value.match(/:/g) || []).length;
+        const selText = input.value.slice(input.selectionStart || 0, input.selectionEnd || 0);
+        const replacingColon = selText.includes(':');
+        if (existingColons < 2 || replacingColon) return;
+      }
+
+      // Block all letters, spaces, and punctuation
+      e.preventDefault();
+    });
+
+    input.addEventListener('paste', (e) => {
+      const pasted = e.clipboardData?.getData('text');
+      if (!pasted) return;
+      e.preventDefault();
+      const coerced = timeUtil.coerceTimeSeconds(pasted, maxSec());
+      if (coerced) {
+        input.value = coerced.formatted;
+      } else {
+        input.value = timeUtil.sanitizeTimeCharacters(pasted);
+      }
+    });
+
+    input.addEventListener('input', () => {
+      const prev = input.value;
+      const cleaned = timeUtil.sanitizeTimeCharacters(prev);
+      if (cleaned !== prev) {
+        const pos = Math.max(0, (input.selectionStart || cleaned.length) - (prev.length - cleaned.length));
+        input.value = cleaned;
+        try {
+          input.setSelectionRange(pos, pos);
+        } catch (_) {}
+      }
+    });
+
+    input.addEventListener('blur', commitFormat);
+  }
+
   ns.dom = {
     escapeHtml,
     isEditableTarget,
     copyText,
     downloadJson,
-    bindDeleteConfirm
+    bindDeleteConfirm,
+    bindTimeInput
   };
 
   if (typeof module !== 'undefined' && module.exports) {

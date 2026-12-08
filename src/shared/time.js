@@ -42,28 +42,82 @@
     return isRangeStamp(stamp) ? `${start} – ${formatTime(stamp.endTime)}` : start;
   }
 
-  function parseTime(input) {
-    if (typeof input === 'number' && Number.isFinite(input) && input >= 0) {
-      return input;
+  /**
+   * Strip disallowed characters while typing (digits and at most 2 colons).
+   */
+  function sanitizeTimeCharacters(raw) {
+    if (typeof raw !== 'string') return '';
+    let cleaned = raw.replace(/[^\d:]/g, '');
+    cleaned = cleaned.replace(/:{2,}/g, ':');
+
+    // Keep at most 2 colons (H:MM:SS)
+    let colons = 0;
+    let out = '';
+    for (const ch of cleaned) {
+      if (ch === ':') {
+        if (colons >= 2) continue;
+        colons += 1;
+      }
+      out += ch;
+    }
+    return out.slice(0, 8);
+  }
+
+  /**
+   * Forgiving error-correcting timestamp parser & formatter.
+   * Handles: "90" -> 1:30, "1:75" -> 2:15, "1:5" -> 1:05, "2m 10s" -> 2:10,
+   * and clamps to [0, maxSeconds] when maxSeconds > 0.
+   */
+  function coerceTimeSeconds(input, maxSeconds = 0) {
+    if (typeof input === 'number' && Number.isFinite(input)) {
+      const clamped = clampSeconds(input, maxSeconds);
+      return { seconds: clamped, formatted: formatTime(clamped) };
     }
     if (typeof input !== 'string') return null;
 
     const trimmed = input.trim();
     if (!trimmed) return null;
-    if (/^\d+(\.\d+)?$/.test(trimmed)) return parseFloat(trimmed);
 
-    const parts = trimmed.split(':').map((p) => p.trim());
-    if (parts.length < 2 || parts.length > 3) return null;
-    if (parts.some((p) => !/^\d+(\.\d+)?$/.test(p))) return null;
-
-    const nums = parts.map(Number);
-    if (parts.length === 2) {
-      const [mins, secs] = nums;
-      return secs < 60 ? mins * 60 + secs : null;
+    // Support shorthand pastes like "1h 2m 3s", "2m30s", "45s"
+    const hmsMatch = trimmed.match(/^(?:(\d+)\s*h)?\s*(?:(\d+)\s*m)?\s*(?:(\d+)\s*s)?$/i);
+    if (hmsMatch && (hmsMatch[1] || hmsMatch[2] || hmsMatch[3])) {
+      const total =
+        (Number(hmsMatch[1]) || 0) * 3600 +
+        (Number(hmsMatch[2]) || 0) * 60 +
+        (Number(hmsMatch[3]) || 0);
+      const clamped = clampSeconds(total, maxSeconds);
+      return { seconds: clamped, formatted: formatTime(clamped) };
     }
 
-    const [hrs, mins, secs] = nums;
-    return mins < 60 && secs < 60 ? hrs * 3600 + mins * 60 + secs : null;
+    const cleaned = sanitizeTimeCharacters(trimmed);
+    if (!/\d/.test(cleaned)) return null;
+
+    const parts = cleaned.split(':').map((p) => (p === '' ? 0 : parseInt(p, 10)));
+    let total = 0;
+    if (parts.length === 1) {
+      total = parts[0];
+    } else if (parts.length === 2) {
+      total = parts[0] * 60 + parts[1];
+    } else {
+      total = parts[0] * 3600 + parts[1] * 60 + parts[2];
+    }
+
+    if (!Number.isFinite(total)) return null;
+    const clamped = clampSeconds(total, maxSeconds);
+    return { seconds: clamped, formatted: formatTime(clamped) };
+  }
+
+  function clampSeconds(seconds, maxSeconds) {
+    let val = Math.max(0, Math.floor(seconds));
+    if (Number.isFinite(maxSeconds) && maxSeconds > 0) {
+      val = Math.min(val, Math.floor(maxSeconds));
+    }
+    return val;
+  }
+
+  function parseTime(input) {
+    const coerced = coerceTimeSeconds(input);
+    return coerced ? coerced.seconds : null;
   }
 
   function extractVideoId(urlString) {
@@ -125,6 +179,8 @@
     formatTime,
     formatStampRange,
     getStampDisplayLabel,
+    sanitizeTimeCharacters,
+    coerceTimeSeconds,
     parseTime,
     extractVideoId,
     buildVideoUrl,

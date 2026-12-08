@@ -4,8 +4,8 @@
 
   const ns = root.YTStamp = root.YTStamp || {};
   const { ICONS, COLORS, HIGHLIGHT_PALETTE } = ns.constants;
-  const { formatTime, formatStampRange, getStampDisplayLabel, parseTime, isRangeStamp, getThumbnailUrl } = ns.time;
-  const { escapeHtml, bindDeleteConfirm } = ns.dom;
+  const { formatTime, formatStampRange, getStampDisplayLabel, coerceTimeSeconds, isRangeStamp, getThumbnailUrl } = ns.time;
+  const { escapeHtml, bindDeleteConfirm, bindTimeInput } = ns.dom;
   const storage = ns.storage;
   const storyboard = ns.storyboard;
   const yt = ns.youtube;
@@ -268,24 +268,46 @@
         onToggleLiveRange();
       });
 
+      const startInputEl = pop.querySelector('[data-role="start-input"]');
+      const endInputEl = pop.querySelector('[data-role="end-input"]');
+      const tagsInputEl = pop.querySelector('[data-role="tags-input"]');
+
+      bindTimeInput(startInputEl, { getMaxSeconds: () => yt.getDuration(), allowEmpty: false });
+      bindTimeInput(endInputEl, { getMaxSeconds: () => yt.getDuration(), allowEmpty: true });
+      tagsInputEl.addEventListener('blur', () => {
+        tagsInputEl.value = storage.normalizeTags(tagsInputEl.value).join(', ');
+      });
+
       pop.querySelector('[data-role="form"]').addEventListener('submit', async (e) => {
         e.preventDefault();
-        const startInput = pop.querySelector('[data-role="start-input"]');
-        const startSec = parseTime(startInput.value);
-        if (startSec === null) {
-          startInput.focus();
+        const maxDur = yt.getDuration();
+        const startParsed = coerceTimeSeconds(startInputEl.value, maxDur);
+        if (!startParsed) {
+          startInputEl.value = formatTime(yt.getCurrentTime());
+          startInputEl.focus();
           return;
         }
+        startInputEl.value = startParsed.formatted;
 
+        let startSec = startParsed.seconds;
         let endSec = null;
         if (mode === 'range') {
-          const parsedEnd = parseTime(pop.querySelector('[data-role="end-input"]').value);
-          if (parsedEnd !== null && parsedEnd > startSec + 0.5) endSec = parsedEnd;
+          const endParsed = coerceTimeSeconds(endInputEl.value, maxDur);
+          if (endParsed) {
+            endInputEl.value = endParsed.formatted;
+            if (Math.abs(endParsed.seconds - startSec) > 0.5) {
+              if (endParsed.seconds < startSec) {
+                [startSec, endSec] = [endParsed.seconds, startSec];
+              } else {
+                endSec = endParsed.seconds;
+              }
+            }
+          }
         }
 
         const label = pop.querySelector('[data-role="note-input"]').value;
         const notes = pop.querySelector('[data-role="details-input"]').value;
-        const tags = storage.normalizeTags(pop.querySelector('[data-role="tags-input"]').value);
+        const tags = storage.normalizeTags(tagsInputEl.value);
         const color = selectedColor;
         const editId = editingStampId;
 
@@ -318,7 +340,7 @@
       startLabel.textContent = isRange ? 'Start time' : 'Timestamp';
 
       if (isRange && !endInput.value.trim()) {
-        const startSec = parseTime(startInput.value) ?? yt.getCurrentTime();
+        const startSec = coerceTimeSeconds(startInput.value, yt.getDuration())?.seconds ?? yt.getCurrentTime();
         const duration = yt.getDuration();
         endInput.value = formatTime(duration > 0 ? Math.min(startSec + 15, duration) : startSec + 15);
       }

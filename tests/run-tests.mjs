@@ -143,6 +143,13 @@ assert.equal(time.formatStampRange({ time: 84, endTime: 108 }), '1:24 – 1:48')
 assert.equal(time.getStampDisplayLabel({ label: '' }, 0), 'Timestamp #1');
 assert.equal(time.getStampDisplayLabel({ label: '' }, 2), 'Timestamp #3');
 assert.equal(time.getStampDisplayLabel({ label: 'Intro' }, 0), 'Intro');
+assert.equal(time.sanitizeTimeCharacters('1a:2b::34:56'), '1:2:3456');
+assert.deepEqual(time.coerceTimeSeconds('90'), { seconds: 90, formatted: '1:30' });
+assert.deepEqual(time.coerceTimeSeconds('1:75'), { seconds: 135, formatted: '2:15' });
+assert.deepEqual(time.coerceTimeSeconds('1:5'), { seconds: 65, formatted: '1:05' });
+assert.deepEqual(time.coerceTimeSeconds('2m 15s'), { seconds: 135, formatted: '2:15' });
+assert.deepEqual(time.coerceTimeSeconds('99:00', 300), { seconds: 300, formatted: '5:00' });
+assert.equal(time.coerceTimeSeconds('abc'), null);
 assert.equal(time.parseTime('1:01:05'), 3665);
 assert.equal(time.extractVideoId('https://youtu.be/dQw4w9WgXcQ'), 'dQw4w9WgXcQ');
 assert.equal(dom.escapeHtml('<a&b>'), '&lt;a&amp;b&gt;');

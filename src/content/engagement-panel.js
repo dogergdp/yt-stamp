@@ -4,8 +4,8 @@
 
   const ns = root.YTStamp = root.YTStamp || {};
   const { ICONS, COLORS, HIGHLIGHT_PALETTE } = ns.constants;
-  const { formatTime, formatStampRange, getStampDisplayLabel, parseTime, isRangeStamp, isStampActiveAt, getThumbnailUrl } = ns.time;
-  const { escapeHtml, isEditableTarget, bindDeleteConfirm } = ns.dom;
+  const { formatTime, formatStampRange, getStampDisplayLabel, coerceTimeSeconds, isRangeStamp, isStampActiveAt, getThumbnailUrl } = ns.time;
+  const { escapeHtml, isEditableTarget, bindDeleteConfirm, bindTimeInput } = ns.dom;
   const storage = ns.storage;
   const storyboard = ns.storyboard;
   const yt = ns.youtube;
@@ -147,20 +147,43 @@
       panel.querySelector('[data-action="toggle-range"]').addEventListener('click', onToggleLiveRange);
       panel.querySelector('[data-action="cancel-composer"]').addEventListener('click', closeComposer);
 
+      const startInputEl = panel.querySelector('[data-role="c-start"]');
+      const endInputEl = panel.querySelector('[data-role="c-end"]');
+      const tagsInputEl = panel.querySelector('[data-role="c-tags"]');
+
+      bindTimeInput(startInputEl, { getMaxSeconds: () => yt.getDuration(), allowEmpty: false });
+      bindTimeInput(endInputEl, { getMaxSeconds: () => yt.getDuration(), allowEmpty: true });
+      tagsInputEl.addEventListener('blur', () => {
+        tagsInputEl.value = storage.normalizeTags(tagsInputEl.value).join(', ');
+      });
+
       panel.querySelector('[data-role="composer"]').addEventListener('submit', async (e) => {
         e.preventDefault();
-        const startInput = panel.querySelector('[data-role="c-start"]');
-        const startSec = parseTime(startInput.value);
-        if (startSec === null) {
-          startInput.focus();
+        const maxDur = yt.getDuration();
+        const startParsed = coerceTimeSeconds(startInputEl.value, maxDur);
+        if (!startParsed) {
+          startInputEl.value = formatTime(yt.getCurrentTime());
+          startInputEl.focus();
           return;
         }
+        startInputEl.value = startParsed.formatted;
 
-        const endRaw = panel.querySelector('[data-role="c-end"]').value.trim();
-        const parsedEnd = endRaw ? parseTime(endRaw) : null;
-        const endSec = parsedEnd !== null && parsedEnd > startSec + 0.5 ? parsedEnd : null;
+        let startSec = startParsed.seconds;
+        let endSec = null;
+        const endParsed = endInputEl.value.trim() ? coerceTimeSeconds(endInputEl.value, maxDur) : null;
+        if (endParsed) {
+          endInputEl.value = endParsed.formatted;
+          if (Math.abs(endParsed.seconds - startSec) > 0.5) {
+            if (endParsed.seconds < startSec) {
+              [startSec, endSec] = [endParsed.seconds, startSec];
+            } else {
+              endSec = endParsed.seconds;
+            }
+          }
+        }
+
         const label = panel.querySelector('[data-role="c-note"]').value;
-        const tags = storage.normalizeTags(panel.querySelector('[data-role="c-tags"]').value);
+        const tags = storage.normalizeTags(tagsInputEl.value);
         const notes = panel.querySelector('[data-role="c-details"]').value;
         const color = selectedColor;
         const wasEdit = Boolean(editingId);
