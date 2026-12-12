@@ -798,8 +798,20 @@ html[dark] .ytstamp-panel {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 16px;
+  padding: 10px 14px 10px 16px;
   border-bottom: 1px solid var(--ytp-border);
+}
+
+.ytstamp-panel__history {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.ytstamp-panel__nav-btn {
+  width: 30px;
+  height: 30px;
 }
 
 .ytstamp-yt-pill {
@@ -958,12 +970,28 @@ html[dark] .ytstamp-panel {
 .ytstamp-row {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 6px 8px;
+  gap: 8px;
+  padding: 6px 8px 6px 4px;
   border-radius: 8px;
   cursor: pointer;
   transition: background-color 140ms var(--ytstamp-motion);
   position: relative;
+}
+
+.ytstamp-row__index {
+  width: 22px;
+  flex-shrink: 0;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--ytp-text-secondary);
+  user-select: none;
+}
+
+.ytstamp-row--active .ytstamp-row__index {
+  color: var(--ytp-text);
+  font-weight: 600;
 }
 
 .ytstamp-row__thumb {

@@ -12,12 +12,19 @@
   const api = ns.browserApi;
   const yt = ns.youtube;
 
+  const MAX_HISTORY_ENTRIES = 50;
+
   const state = {
     videoId: null,
     stamps: [],
     settings: { ...DEFAULT_SETTINGS },
     activeRangeStart: null,
     activeRangeThumb: '',
+    backHistory: [],
+    forwardHistory: [],
+    lastStableTime: 0,
+    lastHistoryPushAt: 0,
+    internalSeekUntil: 0,
     lastUrl: location.href,
     boundVideoEl: null,
     activeStampId: null
@@ -48,16 +55,84 @@
     onCopyAll: handleCopyAll,
     onExportVideo: handleExportVideo,
     onOpenManager: () => api.sendRuntimeMessage({ type: MESSAGES.OPEN_MANAGER }),
+    onHistoryBack: handleHistoryBack,
+    onHistoryForward: handleHistoryForward,
     onToggleCollapsed: async (panelCollapsed) => {
       state.settings = await storage.saveSettings({ panelCollapsed });
     }
   });
 
-  /* -------------------- Core Actions -------------------- */
+  /* -------------------- Core Actions & Timeline Seek History -------------------- */
+
+  function pushBackHistory(fromSeconds) {
+    const t = Math.max(0, Math.round((Number(fromSeconds) || 0) * 100) / 100);
+    const last = state.backHistory[state.backHistory.length - 1];
+    if (last !== undefined && Math.abs(last - t) < 1.5) return;
+
+    state.backHistory.push(t);
+    if (state.backHistory.length > MAX_HISTORY_ENTRIES) {
+      state.backHistory.shift();
+    }
+    state.forwardHistory = [];
+    state.lastHistoryPushAt = Date.now();
+  }
+
+  function performInternalSeek(targetSeconds) {
+    state.internalSeekUntil = Date.now() + 500;
+    yt.seekTo(targetSeconds);
+    state.lastStableTime = yt.getCurrentTime();
+    syncActiveStamp();
+    panel.renderToolbarState();
+  }
 
   function handleSeek(seconds) {
-    yt.seekTo(seconds);
-    syncActiveStamp();
+    const before = yt.getCurrentTime();
+    if (Math.abs(before - seconds) >= 1.5) {
+      pushBackHistory(before);
+    }
+    performInternalSeek(seconds);
+  }
+
+  function handleHistoryBack() {
+    if (state.backHistory.length === 0) return;
+    const current = Math.round(yt.getCurrentTime() * 100) / 100;
+    const target = state.backHistory.pop();
+
+    const lastFwd = state.forwardHistory[state.forwardHistory.length - 1];
+    if (lastFwd === undefined || Math.abs(lastFwd - current) >= 1.5) {
+      state.forwardHistory.push(current);
+      if (state.forwardHistory.length > MAX_HISTORY_ENTRIES) {
+        state.forwardHistory.shift();
+      }
+    }
+
+    performInternalSeek(target);
+  }
+
+  function handleHistoryForward() {
+    if (state.forwardHistory.length === 0) return;
+    const current = Math.round(yt.getCurrentTime() * 100) / 100;
+    const target = state.forwardHistory.pop();
+
+    const lastBack = state.backHistory[state.backHistory.length - 1];
+    if (lastBack === undefined || Math.abs(lastBack - current) >= 1.5) {
+      state.backHistory.push(current);
+      if (state.backHistory.length > MAX_HISTORY_ENTRIES) {
+        state.backHistory.shift();
+      }
+    }
+
+    performInternalSeek(target);
+  }
+
+  function handleVideoSeeking() {
+    if (Date.now() < state.internalSeekUntil) return;
+    const now = yt.getCurrentTime();
+    // Capture manual scrubber jumps (> 3s) once per drag gesture
+    if (Math.abs(now - state.lastStableTime) > 3 && Date.now() - state.lastHistoryPushAt > 1200) {
+      pushBackHistory(state.lastStableTime);
+      panel.renderToolbarState();
+    }
   }
 
   async function loadCurrentVideo(fetchFromCloud = false) {
@@ -241,7 +316,12 @@
   }
 
   function handleTimeUpdate() {
-    const formatted = formatTime(yt.getCurrentTime());
+    const video = yt.getVideoEl();
+    const now = yt.getCurrentTime();
+    if (video && !video.seeking && Date.now() >= state.internalSeekUntil) {
+      state.lastStableTime = now;
+    }
+    const formatted = formatTime(now);
     panel.updateLiveTime(formatted);
     playerControls.updateLiveTime(formatted);
 
@@ -332,12 +412,15 @@
 
     if (state.boundVideoEl) {
       state.boundVideoEl.removeEventListener('timeupdate', handleTimeUpdate);
+      state.boundVideoEl.removeEventListener('seeking', handleVideoSeeking);
       state.boundVideoEl.removeEventListener('loadedmetadata', renderTimeline);
       state.boundVideoEl.removeEventListener('durationchange', renderTimeline);
     }
 
     state.boundVideoEl = video;
+    state.lastStableTime = yt.getCurrentTime();
     video.addEventListener('timeupdate', handleTimeUpdate);
+    video.addEventListener('seeking', handleVideoSeeking);
     video.addEventListener('loadedmetadata', renderTimeline);
     video.addEventListener('durationchange', renderTimeline);
   }
@@ -356,6 +439,10 @@
 
     if (changed) {
       state.activeRangeStart = null;
+      state.activeRangeThumb = '';
+      state.backHistory = [];
+      state.forwardHistory = [];
+      state.lastStableTime = 0;
       state.activeStampId = null;
       playerControls.closePopover();
       panel.closeComposer();

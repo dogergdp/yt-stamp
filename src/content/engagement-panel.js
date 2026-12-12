@@ -28,6 +28,8 @@
     onCopyAll,
     onExportVideo,
     onOpenManager,
+    onHistoryBack,
+    onHistoryForward,
     onToggleCollapsed
   }) {
     let panelEl = null;
@@ -93,6 +95,10 @@
         '  <div class="ytstamp-panel__toolbar">' +
         `    <button type="button" class="ytstamp-yt-pill ytstamp-yt-pill--primary" data-action="open-composer">${ICONS.plus}<span>Mark</span><span class="ytstamp-yt-pill__time" data-role="btn-time">0:00</span></button>` +
         `    <button type="button" class="ytstamp-yt-pill ytstamp-yt-pill--secondary" data-action="toggle-range">${ICONS.range}<span data-role="range-label">Range</span></button>` +
+        '    <div class="ytstamp-panel__history">' +
+        `      <button type="button" class="ytstamp-panel__icon-btn ytstamp-panel__nav-btn" data-action="history-back" title="No previous position" aria-label="Back to previous position" disabled>${ICONS.arrowLeft}</button>` +
+        `      <button type="button" class="ytstamp-panel__icon-btn ytstamp-panel__nav-btn" data-action="history-forward" title="No next position" aria-label="Forward to next position" disabled>${ICONS.arrowRight}</button>` +
+        '    </div>' +
         '  </div>' +
         '  <form class="ytstamp-panel__composer" data-role="composer">' +
         '    <div class="ytstamp-panel__composer-row">' +
@@ -146,6 +152,8 @@
       panel.querySelector('[data-action="copy-all"]').addEventListener('click', onCopyAll);
       panel.querySelector('[data-action="export"]').addEventListener('click', onExportVideo);
       panel.querySelector('[data-action="open-manager"]').addEventListener('click', onOpenManager);
+      panel.querySelector('[data-action="history-back"]').addEventListener('click', onHistoryBack);
+      panel.querySelector('[data-action="history-forward"]').addEventListener('click', onHistoryForward);
       panel.querySelector('[data-action="open-composer"]').addEventListener('click', () => openComposer());
       panel.querySelector('[data-action="toggle-range"]').addEventListener('click', onToggleLiveRange);
       panel.querySelector('[data-action="cancel-composer"]').addEventListener('click', closeComposer);
@@ -299,7 +307,7 @@
 
     function renderToolbarState() {
       if (!panelEl) return;
-      const { activeRangeStart, stamps } = getState();
+      const { activeRangeStart, stamps, backHistory = [], forwardHistory = [] } = getState();
       const rangeBtn = panelEl.querySelector('[data-action="toggle-range"]');
       const rangeLabel = panelEl.querySelector('[data-role="range-label"]');
       const recording = activeRangeStart !== null;
@@ -311,6 +319,23 @@
       const empty = stamps.length === 0;
       panelEl.querySelector('[data-action="copy-all"]').disabled = empty;
       panelEl.querySelector('[data-action="export"]').disabled = empty;
+
+      const backBtn = panelEl.querySelector('[data-action="history-back"]');
+      const fwdBtn = panelEl.querySelector('[data-action="history-forward"]');
+      if (backBtn) {
+        const hasBack = backHistory.length > 0;
+        backBtn.disabled = !hasBack;
+        backBtn.title = hasBack
+          ? `Back to ${formatTime(backHistory[backHistory.length - 1])}`
+          : 'No previous position';
+      }
+      if (fwdBtn) {
+        const hasFwd = forwardHistory.length > 0;
+        fwdBtn.disabled = !hasFwd;
+        fwdBtn.title = hasFwd
+          ? `Forward to ${formatTime(forwardHistory[forwardHistory.length - 1])}`
+          : 'No next position';
+      }
     }
 
     function renderList() {
@@ -348,6 +373,7 @@
         row.className = `ytstamp-row${active ? ' ytstamp-row--active' : ''}`;
         row.dataset.stampId = stamp.id;
         row.innerHTML =
+          `<span class="ytstamp-row__index">${index + 1}</span>` +
           '<div class="ytstamp-row__thumb ytstamp-thumb--loading" aria-hidden="true"></div>' +
           '<div class="ytstamp-row__main">' +
           '  <div class="ytstamp-row__top">' +
